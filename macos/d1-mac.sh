@@ -175,8 +175,8 @@ root_relays() {
         script+="$(printf '%q ' "$socat" "TCP-LISTEN:${a[1]},bind=${a[0]},reuseaddr,fork" "TCP:${a[0]}:${a[2]}")"
         script+="</dev/null >$(printf '%q' "$out/relay-${a[0]}-${a[1]}.log") 2>&1 & p=\"\$p \$!\"; "
     done
-    script+="while kill -0 $$ 2>/dev/null && [ -e $(printf '%q' "$RELAY_FLAG") ]; do sleep 0.5; done; for x in \$p; do pkill -P \$x; kill \$x; done"
-    as_root "Project Tiger wants to open ports 80 and 443 on this Mac for the game." "(trap '' HUP; $script) </dev/null >/dev/null 2>&1 &" ||
+    script+="while kill -0 $$ 2>/dev/null && [ -e $(printf '%q' "$RELAY_FLAG") ]; do sleep 0.5; done; for x in \$p; do pkill -P \$x; kill \$x; done; sleep 1; for x in \$p; do kill -9 \$x; done"
+    as_root "Project Tiger wants to open ports 80 and 443 on this Mac for the game." "(trap : HUP INT QUIT TERM; $script) </dev/null >/dev/null 2>&1 &" ||
         die "macOS did not give permission. Press Play again and allow it."
 }
 stop_root_relays() {

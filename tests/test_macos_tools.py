@@ -364,7 +364,9 @@ class SystemPasswordWindowTests(unittest.TestCase):
         return True
 
     def test_the_relays_stop_with_the_game_without_asking_again(self):
-        for end in ("stop_root_relays; sleep 3", "exit 0"):       # stopped, and a script that ended without its cleanup
+        signalled = 'kill $(ps -o ppid= -p "$(head -1 "$T/pids")"); stop_root_relays; sleep 3'
+        # stopped, a script that ended without its cleanup, and a watcher that got a signal of its own
+        for end in ("stop_root_relays; sleep 3", "exit 0", signalled):
             with tempfile.TemporaryDirectory() as tmp:
                 r = self.run_steps(tmp, 'root_relays "10.77.0.2 80 8080" "127.0.0.1 443 8443"; sleep 1; cat "$out"/relay-*.log; ' + end)
                 self.assertEqual(r.returncode, 0, r.stderr)
