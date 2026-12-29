@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Copyright 2026 shadPS4 Emulator Project
+// SPDX-License-Identifier: GPL-2.0-or-later
+
 // integer instructions; included inside struct Jit
 void alu(int k) { // 0 add 1 or 2 adc 3 sbb 4 and 5 sub 6 xor 7 cmp 8 test
     auto &d0 = cur->o[0], &s0 = cur->o[1];

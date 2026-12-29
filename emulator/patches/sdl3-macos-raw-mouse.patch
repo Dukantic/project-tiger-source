@@ -1,3 +1,6 @@
+SPDX-FileCopyrightText: Copyright 2026 Project Tiger contributors
+SPDX-License-Identifier: GPL-2.0-or-later
+
 diff --git a/src/video/cocoa/SDL_cocoamouse.m b/src/video/cocoa/SDL_cocoamouse.m
 index 4545e97..4143971 100644
 --- a/src/video/cocoa/SDL_cocoamouse.m

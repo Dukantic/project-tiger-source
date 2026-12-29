@@ -550,7 +550,9 @@ private:
             job.run();
             {
                 std::scoped_lock lock{mutex};
-                reads.erase(std::ranges::find(reads, job.read)); // (equal ones are alike)
+                // (equal ones are alike; ranges::find does not compile here with MSVC's library)
+                const auto same = [&](const Range& read) { return read == job.read; };
+                reads.erase(std::ranges::find_if(reads, same));
             }
             pending.fetch_sub(1, std::memory_order_acq_rel);
         }

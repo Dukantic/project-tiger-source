@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Copyright 2026 shadPS4 Emulator Project
+// SPDX-License-Identifier: GPL-2.0-or-later
+
 // vector instructions; included inside struct Jit
 using F3 = std::function<void(int, int, int)>;
 int vr(const ZydisDecodedOperand& o, int t, int bytes, int hi = 0) { // operand as vector register

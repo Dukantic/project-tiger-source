@@ -33,9 +33,7 @@ static Xbyak::CodeGenerator g_srt_codegen(32_MB);
 static Xbyak::CodeGenerator g_srt_codegen(32_MB, reinterpret_cast<void*>(Core::Arm64::HostX86Base));
 #endif
 static const u8* g_srt_codegen_start = nullptr;
-namespace {
-void PrepareSrtFaults();
-}
+static void PrepareSrtFaults();
 
 namespace Shader {
 

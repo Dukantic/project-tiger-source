@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: Copyright 2026 shadPS4 Emulator Project
+// SPDX-License-Identifier: GPL-2.0-or-later
+
 // Prototype x86-64 -> ARM64 region translator (Apple Silicon).
 // Guest rax..r15 live in x0..x15, xmm0..15 in v0..v15, flags in NZCV with C = !CF.
 #pragma once
