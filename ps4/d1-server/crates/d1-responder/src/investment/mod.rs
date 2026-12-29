@@ -41,6 +41,7 @@ pub mod snapshot;
 pub mod starter_quest;
 pub mod store_io;
 pub mod talents;
+pub mod trials;
 
 use d1_bap::investment_ops::{self as ops, Request};
 
@@ -213,7 +214,8 @@ fn answer(service: u16, job: Job, version: u32) -> Served {
     let run = || -> Result<(String, Option<store_io::Committed>), Refusal> {
         let (ids, mint) = match &job {
             Job::Request(r) => wants(r),
-            Job::TurnIn(i) => (vec![i.instance], 2),
+            // Its gear, a cosmetic item and the questline's next step.
+            Job::TurnIn(i) => (vec![i.instance], 3),
             // A package gives at most one instanced item.
             Job::Consume(_) => (Vec::new(), 1),
         };

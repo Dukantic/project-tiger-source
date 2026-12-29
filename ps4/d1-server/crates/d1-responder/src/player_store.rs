@@ -118,6 +118,10 @@ pub struct Account {
     /// When `account_user_data` last changed (unix seconds).
     #[serde(default)]
     pub account_user_data_at: u64,
+    /// The account flags of every item its Guardians ever held ([`crate::acquired`]). Filled for a record from before
+    /// from what it holds.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeSet::is_empty")]
+    pub acquired: std::collections::BTreeSet<u16>,
 }
 
 /// A vendor refund record (account field [20]; vendor.rs builds the object from these).
@@ -895,6 +899,8 @@ pub struct Store {
     glimmer_paid: Option<(u16, std::time::Instant)>,
     /// Items made or changed since they last went to the client ([`Store::unsent_items`]). Never written to the file.
     unsent: std::collections::BTreeSet<u64>,
+    /// [`Account::acquired`] has flags the game was not sent yet.
+    acquired_due: bool,
     /// The player a hosted "reset my Guardian" names, and the newest reset this copy was loaded after ([`crate::player_reset`]).
     reset_player: Option<String>,
     reset_at: u64,
@@ -926,7 +932,7 @@ impl Store {
     #[allow(dead_code)] // an entry point for streams I, M, J and H; not called by the responder yet
     pub fn in_memory(id: Identity, src: &Sources) -> Store {
         Store { path: None, record: seed(src, id.account, id.character, id.profile), character: id.character,
-                curves: Curves::load(), rewards: Rewards::load(), refund_policies: RefundPolicies::load(), dirty: Vec::new(), pending_created: false, generation: 0, glimmer_paid: None, unsent: Default::default(), reset_player: None, reset_at: 0 }
+                curves: Curves::load(), rewards: Rewards::load(), refund_policies: RefundPolicies::load(), dirty: Vec::new(), pending_created: false, generation: 0, glimmer_paid: None, unsent: Default::default(), acquired_due: false, reset_player: None, reset_at: 0 }
     }
 
     /// [`Store::open`] for a player named in `identities.json` (allocated on first sight).
@@ -984,8 +990,9 @@ impl Store {
                 .unwrap_or_else(|| seed(src, account, character, profile_soid))
         };
         let mut s = Store { path: Some(path), record, character, curves: Curves::load(), rewards: Rewards::load(),
-                            refund_policies: RefundPolicies::load(), dirty: Vec::new(), pending_created: false, generation: 0, glimmer_paid: None, unsent: Default::default(),
+                            refund_policies: RefundPolicies::load(), dirty: Vec::new(), pending_created: false, generation: 0, glimmer_paid: None, unsent: Default::default(), acquired_due: false,
                             reset_player, reset_at };
+        s.note_acquired();
         if !s.record.characters.contains_key(&soid_key(character)) {
             let mut extra = BTreeMap::new();
             let chr = seed_character(src, Identity { account, character, profile: profile_soid }, &mut extra);
@@ -1156,6 +1163,21 @@ impl Store {
         self.save("start-over: cleared record kept as the previous copy")
     }
 
+    /// The flags of what the Guardians and the vault hold now, kept for good.
+    fn note_acquired(&mut self) {
+        let made: Vec<&Character> = self.record.characters.values().filter(|c| c.created || c.has_progress()).collect();
+        if made.is_empty() {
+            return; // the seed a new account has until its first Guardian is made
+        }
+        let a = &self.record.account;
+        let held = made.into_iter().filter_map(|c| c.summary.as_ref()).flat_map(|s| s.inventory.iter().map(|i| i.1));
+        let new = crate::acquired::flags(held.chain(a.slots.values().map(|s| s.0)));
+        if !new.is_subset(&a.acquired) {
+            self.record.account.acquired.extend(new);
+            self.acquired_due = crate::acquired::enabled();
+        }
+    }
+
     /// Persist now (with whatever was waiting for the periodic save): [`atomic_write`].
     pub fn save(&mut self, what: &str) -> anyhow::Result<()> {
         let lock = match self.path.as_deref().and_then(Path::parent) {
@@ -1167,6 +1189,7 @@ impl Store {
             drop(lock);
             return self.reload();
         }
+        self.note_acquired();
         self.record.revision += 1;
         let what = match self.dirty.len() {
             0 => what.to_string(),
@@ -3738,8 +3761,32 @@ fn current_loadout_generation() -> u64 {
     loadout_generations().lock().ok().and_then(|g| g.get(&pk).copied()).unwrap_or(0)
 }
 
+/// Per player, the peer card and the character object last given to the client.
+fn loadouts_sent() -> &'static Mutex<std::collections::HashMap<u64, (Vec<u8>, Vec<u8>)>> {
+    static S: OnceLock<Mutex<std::collections::HashMap<u64, (Vec<u8>, Vec<u8>)>>> = OnceLock::new();
+    S.get_or_init(|| Mutex::new(std::collections::HashMap::new()))
+}
+
+/// Whether the client has exactly this loadout already. The game asks for a rebuild at every border into a public area; the
+/// same loadout again, while it changes over, can cost its player the special and heavy ammunition (#1677).
+fn loadout_sent_already(peer: &[u8], character: &[u8]) -> bool {
+    let pk = player_push_key();
+    loadouts_sent().lock().is_ok_and(|s| s.get(&pk).is_some_and(|(p, c)| p == peer && c == character))
+}
+
+/// The current player's game begins with a new baseline: the next rebuild goes out whatever it is.
+pub fn forget_loadout_sent() {
+    let pk = player_push_key();
+    if let Ok(mut s) = loadouts_sent().lock() {
+        s.remove(&pk);
+    }
+}
+
 fn queue_loadout_push(peer: Vec<u8>, key: u64, character: Vec<u8>) -> anyhow::Result<()> {
     let pk = player_push_key();
+    if let Ok(mut sent) = loadouts_sent().lock() {
+        sent.insert(pk, (peer.clone(), character.clone()));
+    }
     loadout_pushes()
         .lock()
         .map_err(|_| anyhow::anyhow!("poisoned"))?
@@ -3752,10 +3799,37 @@ fn queue_loadout_push(peer: Vec<u8>, key: u64, character: Vec<u8>) -> anyhow::Re
 /// here was made from the stored one, which has the swap. An empty character is not sent.
 fn queue_peer_push(peer: Vec<u8>, key: u64) -> anyhow::Result<()> {
     let pk = player_push_key();
+    if let Some(sent) = loadouts_sent().lock().ok().as_mut().and_then(|s| s.get_mut(&pk)) {
+        sent.0.clone_from(&peer);
+    }
     let mut waiting = loadout_pushes().lock().map_err(|_| anyhow::anyhow!("poisoned"))?;
     let character = waiting.remove(&pk).map(|(_, _, c)| c).unwrap_or_default();
     waiting.insert(pk, (peer, key, character));
     Ok(())
+}
+
+/// The account object that tells the game what was acquired since it was last told, taken once.
+pub fn take_acquired() -> Option<Vec<u8>> {
+    let (account, flags) = {
+        let mut s = current_store()?.lock().ok()?;
+        if !std::mem::take(&mut s.acquired_due) {
+            return None;
+        }
+        (s.record.account_soid, s.record.account.acquired.clone())
+    };
+    crate::acquired::delta(account, &flags).map_err(|e| tracing::warn!("      ⛔ collections: not pushed: {e:#}")).ok()
+}
+
+/// `account` to serve at sign-on with everything acquired (`D1_COLLECTIONS`); nothing of it is due any more.
+pub fn with_acquired(account: Vec<u8>) -> Vec<u8> {
+    if !crate::acquired::enabled() {
+        return account;
+    }
+    let flags = current_store().and_then(|m| m.lock().ok().map(|mut s| {
+        s.acquired_due = false;
+        s.record.account.acquired.clone()
+    })).unwrap_or_default();
+    crate::acquired::serve(account, &flags)
 }
 
 /// Whether anything waits to be pushed: the profile or account push file, or an equip's loadout.
@@ -3764,6 +3838,7 @@ pub fn push_waiting() -> bool {
     profile_push_file().is_some_and(|p| p.exists())
         || account_push_file().is_some_and(|p| p.exists())
         || loadout_pushes().lock().is_ok_and(|p| p.contains_key(&pk))
+        || view(|s| s.acquired_due).unwrap_or(false)
         || crate::investment::starter_quest::waiting()
         || crate::players::card_due()
 }
@@ -4374,6 +4449,9 @@ pub fn rebuild_equipped_perks_and_queue_push() -> anyhow::Result<String> {
     let char_enc = crate::vendor::encode(&oracle, CARD_TAG, &char_obj, &crate::vendor::unique_name("perks"))?.0;
     remember_decoded(PEER_TAG, &peer_enc, &peer_obj);
     remember_decoded(CARD_TAG, &char_enc, &char_obj);
+    if loadout_sent_already(&peer_enc, &char_enc) {
+        return Ok(format!("{count} active sandbox perks, as the client has them already: not sent again"));
+    }
     if !commit_perk_rebuild(m, orig_char, orig_gen, peer_at, key, peer_enc, char_enc, stored)? {
         return Ok("discarded stale perk rebuild (newer equip or character switch)".into());
     }
@@ -8745,7 +8823,8 @@ fn run_grant(m: &Mutex<Store>, g: &crate::rewards::remote::GrantCommand) -> anyh
                 s if s.starts_with("encounter:") => Some(Event::Encounter(&s["encounter:".len()..])),
                 s => s.starts_with("crucible:").then_some(Event::Match(s)),
             };
-            event.and_then(|e| crate::investment::starter_quest::on_counted(e, g.activity_hash)).unwrap_or_default()
+            let card = crate::investment::trials::on_match(source).unwrap_or_default();
+            event.and_then(|e| crate::investment::starter_quest::on_counted(e, g.activity_hash)).unwrap_or_default() + &card
         }
         _ => String::new(),
     };
@@ -12565,6 +12644,7 @@ mod tests {
             };
             TEST_STORE.with(|t| t.set(None));
             std::env::remove_var("D1_PROFILE_PUSH_FILE");
+            take_loadout_push(); // the level it earned; left waiting, another test's player would get it
             done.unwrap_or_else(|e| panic!("grant {scripted_grant}: {e:#}"));
             let due = crate::vendor::HAND_OUTS.with(|h| h.borrow().clone());
             assert_eq!(due, [[1_455_055_453]], "grant: {scripted_grant}");
@@ -13429,6 +13509,41 @@ content_index	stats
         }
     }
 
+    /// #2083: what a Guardian held once stays in the record, also from a save of before the list; the game is told with the knob.
+    #[test]
+    fn an_account_remembers_what_it_ever_held() {
+        const EXOTIC: u16 = 5058; // the account's flag 1837
+        let _env = crate::ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        std::env::remove_var("D1_COLLECTIONS");
+        let d = tempdir("acquired");
+        let hold = |s: &mut Store, items: &[u16]| {
+            let inventory = items.iter().map(|c| (0, *c, soid_key(1), 1)).collect();
+            s.chr_mut().summary = Some(Summary { inventory, ..Default::default() });
+        };
+        let mut s = open(&d.0, &lab_sources());
+        s.record.account.slots.clear();
+        hold(&mut s, &[EXOTIC]);
+        s.save("nobody made yet").unwrap();
+        assert!(s.record.account.acquired.is_empty(), "the seed is nobody's");
+        s.chr_mut().created = true;
+        s.save("found").unwrap();
+        assert_eq!(s.record.account.acquired, [1837].into());
+        assert!(!s.acquired_due, "the game is not told without the knob");
+        hold(&mut s, &[]);
+        s.save("dismantled").unwrap();
+        assert_eq!(open(&d.0, &lab_sources()).record.account.acquired, [1837].into(), "kept");
+        // A save of before the list has no such field: filled from what it holds.
+        std::env::set_var("D1_COLLECTIONS", "1");
+        hold(&mut s, &[EXOTIC]);
+        s.record.account.acquired.clear();
+        let old = serde_json::to_value(&s.record).unwrap();
+        assert!(old["account"].get("acquired").is_none());
+        s.record = serde_json::from_value(old).unwrap();
+        s.note_acquired();
+        assert_eq!((&s.record.account.acquired, s.acquired_due), (&[1837].into(), true));
+        std::env::remove_var("D1_COLLECTIONS");
+    }
+
     #[test]
     fn another_players_held_vehicle_opens_its_slot_at_signon() {
         let _env = crate::ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
@@ -13558,6 +13673,25 @@ content_index	stats
             assert_eq!(m.lock().unwrap().chr().roster[0].payload, vec![4, 5]);
             assert_eq!(take_loadout_push(), Some((vec![4, 5], 0x501, vec![6, 7])));
         });
+    }
+
+    /// #1677: what the client has is not sent again at the next border; a change of it is, and so is anything to another player.
+    #[test]
+    fn a_loadout_the_client_has_is_known_as_sent() {
+        let player = |n: u64| Identity { account: 0xD100_0000_0000_9930 + n, character: 0xD100_0000_0000_9940 + n, profile: 0xD100_0000_0000_9950 + n };
+        crate::players::run_as(Some(player(1)), || {
+            assert!(!loadout_sent_already(&[1], &[2]), "nothing was sent yet: the first one goes out");
+            queue_loadout_push(vec![1], 0x501, vec![2]).unwrap();
+            assert!(loadout_sent_already(&[1], &[2]));
+            assert!(!loadout_sent_already(&[1], &[3]) && !loadout_sent_already(&[4], &[2]), "a change goes out");
+            // The experience bar alone changes the card.
+            queue_peer_push(vec![5], 0x501).unwrap();
+            assert!(loadout_sent_already(&[5], &[2]) && !loadout_sent_already(&[1], &[2]));
+            forget_loadout_sent();
+            assert!(!loadout_sent_already(&[5], &[2]), "a new sign-in begins anew");
+            take_loadout_push();
+        });
+        crate::players::run_as(Some(player(2)), || assert!(!loadout_sent_already(&[5], &[2]), "each player has their own"));
     }
 
     #[test]

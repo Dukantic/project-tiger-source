@@ -75,13 +75,6 @@ pub const FLAG_EXCLUSIVE: u8 = 8;
 pub const TIER_LEGENDARY: u8 = 5;
 pub const TIER_EXOTIC: u8 = 6;
 
-impl Tables {
-    /// Every source some engram has: the sources an engram can decode from.
-    pub fn engram_sources(&self) -> std::collections::HashSet<u32> {
-        self.items.iter().filter(|(_, r)| r.item_type == 8).filter_map(|(c, _)| self.sources.get(c)).flatten().copied().collect()
-    }
-}
-
 impl ItemRow {
     pub fn instanced(&self) -> bool {
         self.flags & FLAG_INSTANCED != 0
@@ -92,6 +85,18 @@ impl ItemRow {
     pub fn equippable(&self) -> bool {
         self.flags & FLAG_EQUIPPABLE != 0
     }
+}
+
+/// One option of a bounty's gear: every `pick` pays, with `chance` percent, one of its options drawn by `weight`.
+#[derive(Debug, Clone)]
+pub struct BountyGear {
+    pub pick: u8,
+    pub chance: u32,
+    pub weight: u32,
+    pub min: u32,
+    pub max: u32,
+    /// Content indexes; empty: any item of the Exotic engrams.
+    pub items: Vec<u16>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -154,6 +159,8 @@ pub struct Tables {
     /// The manifest sourceHashes of an item (absent: none), by content index.
     pub sources: HashMap<u16, Vec<u32>>,
     pub bounties: HashMap<u16, BountyRow>,
+    /// Bounty content -> the gear the live server chose for it (`bounty-gear.tsv`).
+    pub bounty_gear: HashMap<u16, Vec<BountyGear>>,
     /// Reward pseudo-item content -> (its hash, its name).
     pub reward_items: HashMap<u16, (u32, String)>,
     pub progressions: HashMap<u32, Progression>,
@@ -255,6 +262,12 @@ impl Tables {
                 rewards: pairs(r[3]).into_iter().filter(|(a, _)| *a >= 0).map(|(a, b)| (a as u16, b as u32)).collect(),
                 next: opt(r[4]),
                 questline: opt(r[5]),
+            });
+        }
+        for r in rows(include_str!("../data/social/bounty-gear.tsv")) {
+            t.bounty_gear.entry(n(r[0])).or_default().push(BountyGear {
+                pick: n(r[1]), chance: n(r[2]), weight: n(r[3]), min: n(r[4]), max: n(r[5]),
+                items: r[6].split(',').filter_map(|i| i.parse().ok()).collect(),
             });
         }
         for r in rows(include_str!("../data/social/reward-items.tsv")) {
