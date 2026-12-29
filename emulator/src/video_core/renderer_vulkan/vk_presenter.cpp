@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: Copyright 2024-2026 shadPS4 Emulator Project
 // SPDX-License-Identifier: GPL-2.0-or-later
 
+#include "common/d1_trace.h"
 #include "common/debug.h"
 #include "common/elf_info.h"
 #include "common/io_file.h"
@@ -523,6 +524,7 @@ Presenter::Presenter(Frontend::WindowSDL& window_, AmdGpu::Liverpool* liverpool_
     fsr_settings.rcas_attenuation =
         static_cast<float>(EmulatorSettings.GetRcasAttenuation() / 1000.f);
 
+    metalfx_pass.Create(device, instance.GetAllocator(), num_images);
     fsr_pass.Create(device, instance.GetAllocator(), num_images);
     pp_pass.Create(device, swapchain.GetSurfaceFormat().format);
 
@@ -704,7 +706,14 @@ Frame* Presenter::PrepareFrame(const Libraries::VideoOut::BufferAttributeGroup& 
     const auto image_id = texture_cache.FindImage(desc);
     texture_cache.UpdateImage(image_id);
 
-    Frame* frame = GetRenderFrame();
+    // D1_SUBMIT_DEFER: the recording thread waits for the frame, scales the image and submits.
+    const u32 capture_game_only_count = VideoCore::ConsumeGameOnlyScreenshotRequests();
+    const bool deferred = capture_game_only_count == 0 && draw_scheduler.D1DefersSubmits();
+    if (deferred) {
+        draw_scheduler.D1BeginDeferred();
+    }
+
+    Frame* frame = GetRenderFrame(!deferred);
 
     const auto frame_subresources = vk::ImageSubresourceRange{
         .aspectMask = vk::ImageAspectFlagBits::eColor,
@@ -726,10 +735,14 @@ Frame* Presenter::PrepareFrame(const Libraries::VideoOut::BufferAttributeGroup& 
     };
 
     draw_scheduler.EndRendering();
-    const auto cmdbuf = draw_scheduler.CommandBuffer();
-    cmdbuf.pipelineBarrier2(vk::DependencyInfo{
-        .imageMemoryBarrierCount = 1,
-        .pImageMemoryBarriers = &pre_barrier,
+    D1Cmd{draw_scheduler}.Run([this, frame, pre_barrier, deferred](vk::CommandBuffer cmdbuf) {
+        if (deferred) {
+            D1WaitPresented(frame);
+        }
+        cmdbuf.pipelineBarrier2(vk::DependencyInfo{
+            .imageMemoryBarrierCount = 1,
+            .pImageMemoryBarriers = &pre_barrier,
+        });
     });
 
     VideoCore::ImageViewInfo view_info{};
@@ -742,7 +755,6 @@ Frame* Presenter::PrepareFrame(const Libraries::VideoOut::BufferAttributeGroup& 
     const vk::Extent2D image_size = {image.info.size.width, image.info.size.height};
     expected_ratio = static_cast<float>(image_size.width) / static_cast<float>(image_size.height);
 
-    const u32 capture_game_only_count = VideoCore::ConsumeGameOnlyScreenshotRequests();
     std::optional<ScreenshotReadback> pending_screenshot;
 
     // Capture the guest output before any host-side scaling (FSR/PP) is applied.
@@ -775,14 +787,34 @@ Frame* Presenter::PrepareFrame(const Libraries::VideoOut::BufferAttributeGroup& 
                     vk::PipelineStageFlagBits2::eFragmentShader, vk::AccessFlagBits2::eShaderRead);
     runtime.FlushBarriers();
 
-    image_view = fsr_pass.Render(cmdbuf, image_view, image_size, {frame->width, frame->height},
-                                 fsr_settings, frame->is_hdr);
-
     // Vulkan has no sRGB variant of the 10-bit format, so an A2R10G10B10Srgb buffer reaches
     // the post process pass still sRGB encoded and has to be decoded there instead.
     pp_settings.srgb_input =
         attribute.attrib.pixel_format == Libraries::VideoOut::PixelFormat::A2R10G10B10Srgb;
-    pp_pass.Render(cmdbuf, image_view, image_size, *frame, pp_settings);
+
+    const auto show = [this, frame, image_size, game_image = image.GetImage(),
+                       game_view = image_view, format = view_info.format, fsr = fsr_settings,
+                       pp = pp_settings](vk::CommandBuffer cmdbuf) {
+        vk::ImageView image_view = game_view;
+        vk::ImageView upscaled{};
+        vk::Extent2D metalfx_size{};
+        if (metalfx_enabled.load(std::memory_order_relaxed)) {
+            const u32 percent = metalfx_output.load(std::memory_order_relaxed);
+            metalfx_size = {frame->width * percent / 100, frame->height * percent / 100};
+            upscaled = metalfx_pass.Render(cmdbuf, game_image, format, image_size, metalfx_size);
+        }
+        d1_scaling.game_width = image_size.width;
+        d1_scaling.game_height = image_size.height;
+        d1_scaling.output_width = upscaled ? metalfx_size.width : 0;
+        d1_scaling.output_height = upscaled ? metalfx_size.height : 0;
+        d1_scaling.window_width = frame->width;
+        d1_scaling.window_height = frame->height;
+        image_view = upscaled ? upscaled
+                              : fsr_pass.Render(cmdbuf, image_view, image_size,
+                                                {frame->width, frame->height}, fsr, frame->is_hdr);
+        pp_pass.Render(cmdbuf, image_view, image_size, *frame, pp);
+    };
+    D1Cmd{draw_scheduler}.Run(show);
 
     DebugState.game_resolution = {image_size.width, image_size.height};
     DebugState.output_resolution = {frame->width, frame->height};
@@ -892,6 +924,14 @@ void Presenter::Present(Frame* frame, bool is_reusing_frame, bool is_game_frame)
             free_cv.notify_one();
         }
     };
+
+    if (const int choice = vsync.load(std::memory_order_relaxed); choice != applied_vsync) {
+        applied_vsync = choice;
+        if (choice >= 0 && swapchain.SetVSync(choice != 0)) {
+            std::scoped_lock submit_lock{Scheduler::submit_mutex}; // it waits for the device
+            swapchain.Recreate(window.GetWidth(), window.GetHeight());
+        }
+    }
 
     // Recreate the swapchain if the window was resized.
     if (window.GetWidth() != swapchain.GetWidth() || window.GetHeight() != swapchain.GetHeight()) {
@@ -1007,7 +1047,9 @@ void Presenter::Present(Frame* frame, bool is_reusing_frame, bool is_game_frame)
                 }
 
                 ImVec2 contentArea = ImGui::GetContentRegionAvail();
-                SetExpectedGameSize((s32)contentArea.x, (s32)contentArea.y);
+                // The interface is in window units; the frame is in pixels.
+                const ImVec2 pixels = contentArea * ImGui::GetIO().DisplayFramebufferScale;
+                SetExpectedGameSize((s32)pixels.x, (s32)pixels.y);
 
                 const auto imgRect =
                     FitImage(game_width, game_height, (s32)contentArea.x, (s32)contentArea.y);
@@ -1118,6 +1160,7 @@ void Presenter::Present(Frame* frame, bool is_reusing_frame, bool is_game_frame)
     // Present to swapchain.
     {
         D1DrawPerf::LockTimer d1_lock{D1DrawPerf::LockSite::Present};
+        D1Trace::Scope d1_trace{"present_queue"};
         std::scoped_lock submit_lock{Scheduler::submit_mutex};
         d1_lock.Locked();
         if (!swapchain.Present()) {
@@ -1131,10 +1174,11 @@ void Presenter::Present(Frame* frame, bool is_reusing_frame, bool is_game_frame)
     }
 }
 
-Frame* Presenter::GetRenderFrame() {
+Frame* Presenter::GetRenderFrame(bool d1_wait) {
     // Wait for free presentation frames
     Frame* frame;
     {
+        D1Trace::Scope d1_trace{"frame_wait"};
         std::unique_lock lock{free_mutex};
         free_cv.wait(lock, [this] { return !free_queue.empty(); });
         LOG_DEBUG(Render_Vulkan, "Got render frame, remaining {}", free_queue.size() - 1);
@@ -1144,9 +1188,24 @@ Frame* Presenter::GetRenderFrame() {
         free_queue.pop();
     }
 
+    const bool stale = frame->width != expected_frame_width ||
+                       frame->height != expected_frame_height ||
+                       frame->is_hdr != swapchain.GetHDR();
+    if (d1_wait || stale) {
+        D1WaitPresented(frame);
+    }
+    if (stale) {
+        RecreateFrame(frame, expected_frame_width, expected_frame_height);
+    }
+
+    return frame;
+}
+
+void Presenter::D1WaitPresented(Frame* frame) {
     const vk::Device device = instance.GetDevice();
     vk::Result result{};
 
+    D1Trace::Scope d1_trace{"frame_fence"};
     const auto wait = [&]() {
         result = device.waitForFences(frame->present_done, false, std::numeric_limits<u64>::max());
         return result;
@@ -1162,13 +1221,6 @@ Frame* Presenter::GetRenderFrame() {
             continue;
         }
     }
-
-    if (frame->width != expected_frame_width || frame->height != expected_frame_height ||
-        frame->is_hdr != swapchain.GetHDR()) {
-        RecreateFrame(frame, expected_frame_width, expected_frame_height);
-    }
-
-    return frame;
 }
 
 void Presenter::SetExpectedGameSize(s32 width, s32 height) {

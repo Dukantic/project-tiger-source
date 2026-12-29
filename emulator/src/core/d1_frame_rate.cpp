@@ -1200,7 +1200,8 @@ void Install() {
                               // arrays
     InstallRateRules();
     InstallWideViews();
-    if (g_setting.load() < 0) {
+    // (with D1 Video on, its choice, D1_FPS included, is already set)
+    if (g_setting.load() < 0 && !(D1Video::IsEnabled() && D1FrameTime::Enabled())) {
         const char* s = std::getenv("D1_FPS");
         if (s != nullptr && *s != '\0' && D1FrameTime::Enabled()) {
             // D1_INTERP keeps the simulation at the patch's fixed rate; a live rate breaks
@@ -1260,20 +1261,19 @@ static int SnapToRefresh(int fps) {
 }
 
 void SetRate(int fps) {
-    // D1: with D1_INTERP the simulation stays at the patch's fixed rate and only rendering goes
-    // faster, so a Frame Rate choice (F10 or Settings -> Display) is kept but not applied: a live
-    // rate breaks animations. Resolution choices are unaffected.
+    if (fps != 0 && (fps < 10 || fps > 1000)) {
+        return;
+    }
+    // D1: with D1_INTERP the simulation stays at the patch's fixed rate (a live rate breaks
+    // animations) and only rendering goes faster, so a Frame Rate choice (F10 or Settings ->
+    // Display) sets how often frames are presented, from the next frame on.
     if (D1FrameTime::Enabled()) {
-        static std::atomic<bool> told{false};
-        if (!told.exchange(true)) {
-            LOG_INFO(Lib_VideoOut, "D1 frame rate {} not applied: D1_INTERP keeps the fixed rate",
-                     fps);
+        if (g_present_cap.exchange(static_cast<u32>(fps)) != static_cast<u32>(fps)) {
+            LOG_INFO(Lib_VideoOut, "D1 frame rate: presents capped at {} (0 = uncapped)", fps);
         }
         return;
     }
-    if (fps == 0 || (fps >= 10 && fps <= 1000)) {
-        g_setting.store(SnapToRefresh(fps));
-    }
+    g_setting.store(SnapToRefresh(fps));
 }
 
 u32 PresentCap() {
