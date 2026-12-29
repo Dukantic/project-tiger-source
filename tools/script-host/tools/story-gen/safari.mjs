@@ -3,6 +3,7 @@
 import { READY } from "../strike-gen/build.mjs";
 import { HDR, comment } from "../strike-gen/lib.mjs";
 import { buildBatch9, prefabClass } from "./batch9_common.mjs";
+import { OV } from "../strike-gen/carry.mjs";
 import { flow, taskHash } from "./ref_flow.mjs";
 
 export const W = "quest_safari";
@@ -20,14 +21,13 @@ const ORACLE = [`${W}_oracle`, `${HDR.trim()}
 #
 # es\\${W}\\${W}_oracle.esu
 #
-${comment("One Vex Oracle of the bridge: it stands, sings its note from where it stands and goes once destroyed. It has no time and leaves no mark (the raid's class, venus_raid_1_oracle.esu, has both). Our name for the class.")}
+${comment("One Vex Oracle of the bridge: it stands, sings its note from where it stands and stays until it is destroyed. It has no time and leaves no mark (the raid's class, venus_raid_1_oracle.esu, has both). Our name for the class.")}
 
 object _destruct
 sequence _sound
-bool standing = false     # it is up
+bool gone = false         # it was destroyed
 
 def appear():
-    standing = true
     sc_song.restart()
 
 script sc_song():
@@ -36,9 +36,9 @@ script sc_song():
     _sound.start(_destruct)
     sleep(2)
     _sound.stop()
-    sleep_until_timeout(not _destruct.is_alive(), 15)  # open value: ours; one nobody destroys goes by itself
+    sleep_until_timeout(not _destruct.is_alive(), ${OV.idle})  # open value: ours; only so that a client that never reports it destroyed does not hold the mission
     _destruct.delete_object()
-    standing = false
+    gone = true
 `];
 // the order one recording of the original shows them in
 const NOTES = ["fa", "re", "do", "mi", "ti", "so"];
@@ -79,8 +79,9 @@ trough_trigger_volume_objective.finish()`,
       name: "phase_raid_bridge",
       region: "raid_bridge",
       short: "the vault, the trough, kill the captain",
-      comment: `the bridge. Three objectives: the vault goto, the trough goto and kill_captain_generic_objective (volumes with their own triggers: done when the trigger has fired is inferred from the row names, and trigger firing is never on the wire, so in game these waits stall if a trigger never fires; the trough wait also ends when the intro wave and snipe are dead (ours: a hosted run on 21 Dec reported the vault trigger and never the bridge's trough trigger, so the trigger alone stalled the phase)). The bridge bundle's intro table (${BRIDGE}) is started first: it places the ambush a second after the outer volume is crossed. The kill-captain objective runs the guard table and shows the six Oracles beside it; what the Oracles decide is not shown, so the objective is done once the guards are dead (ours), and the captains are the next phase's.`,
+      comment: `the bridge. Three objectives: the vault goto, the trough goto and kill_captain_generic_objective (volumes with their own triggers: done when the trigger has fired is inferred from the row names, and trigger firing is never on the wire, so in game these waits stall if a trigger never fires; the trough wait also ends when the intro wave and snipe are dead (ours: a hosted run on 21 Dec reported the vault trigger and never the bridge's trough trigger, so the trigger alone stalled the phase)). The bridge bundle's intro table (${BRIDGE}) is started first: it places the ambush a second after the outer volume is crossed. The kill-captain objective is the game's own "Destroy the Oracles": it counts the six Oracles and is done with the sixth (the recording shows its count go up between two Oracles; the total of 6 is the bundle's six Oracle prefabs, and that it ends with the last one is ours). The guards of the Oracles come beside them and are left to the next phase.`,
       objectives: ["vault_trigger_volume_objective", "trough_trigger_volume_objective", "kill_captain_generic_objective"],
+      count: { kill_captain_generic_objective: NOTES.length },
       encs: [BRIDGE],
       body: `${BRIDGE}.begin_intro()
 vault_trigger_volume_objective.announce()
@@ -91,14 +92,18 @@ sleep_until(trough_trigger_volume_objective.reached() or ${BRIDGE}.is_intro_clea
 trough_trigger_volume_objective.finish()
 kill_captain_generic_objective.announce()
 ${BRIDGE}.begin_oracles()
-sleep_until(${BRIDGE}.is_oracles_cleared())
+n = 0
+while n < ${NOTES.length}:
+    sleep_until(${BRIDGE}.oracles_gone() > n)
+    n = ${BRIDGE}.oracles_gone()
+    kill_captain_generic_objective.count(n)
 kill_captain_generic_objective.finish()`,
     },
     {
       name: "phase_raid_bridge_boss",
       region: "raid_bridge",
       short: "kill them all",
-      comment: `the end of the bridge. One objective, kill_all_generic_objective (no trigger of its own), active in slice 128. It starts the captain table of the bridge bundle after a short pause and ends a few seconds after the last captain is down. The last three squads the bridge bundle shows change in that run are placed from that table.`,
+      comment: `the end of the bridge. One objective, kill_all_generic_objective (no trigger of its own), active in slice 128. It starts the captain table of the bridge bundle after a short pause and ends a few seconds after the last captain and the guards of the Oracles are down. The last three squads the bridge bundle shows change in that run are placed from that table.`,
       objectives: ["kill_all_generic_objective"],
       encs: [BRIDGE],
       body: `sleep(5)
@@ -143,14 +148,14 @@ set_activity_complete()`,
             "sleep_until(enc_intro_wave.dead() and enc_intro_snipe.dead())", { mark: "intro_cleared" }]],
         });
         for (const note of NOTES) e.decl(`${W}_oracle`, `vex_security_${note}`);
-        // the guards land in pairs; beside them the Oracles come one at a time, each some seconds after the one before is gone
-        // (5 s to the first and 3 s between, as one recording of the original has them); nothing waits for them
-        const oracleSteps = NOTES.flatMap((note, i) => [i ? 3 : 5, `vex_security_${note}.appear()`, `sleep_until(not vex_security_${note}.standing)`]);
+        // the guards land in pairs; beside them the Oracles come one at a time, each some seconds after the one before is destroyed
+        // (5 s to the first and 3 s between, as one recording of the original has them); the objective counts them, not the guards
+        const oracleSteps = NOTES.flatMap((note, i) => [i ? 3 : 5, `vex_security_${note}.appear()`, `sleep_until(vex_security_${note}.gone)`]);
         const oracles = flow(e, {
           entry: "begin_oracles",
           objective: MAIN,
           lanes: [[M(guards[0], guardTasks[0]), 5, M(guards[1], guardTasks[1]), M(guards[2], guardTasks[2]), 5, M(guards[3], guardTasks[3]), M(guards[4], guardTasks[4]), 4,
-            M(guards[5], guardTasks[5]), 4, M(guards[6], guardTasks[6]), { dead: guards }, { mark: "oracles_cleared" }], oracleSteps],
+            M(guards[5], guardTasks[5]), 4, M(guards[6], guardTasks[6])], oracleSteps],
         });
         // the captains: one table, each captain's add pair (and the next captain's rush) sent once the one before is down; the add pairs run on a lane of their own
         const captains = flow(e, {
@@ -161,12 +166,13 @@ set_activity_complete()`,
               { dead: ["sq_spear_cap"] }, F("sq_cap_add_1_rush", "task_16"), M("sq_cap_left", "task"),
               { dead: ["sq_cap_left"] }, F("sq_cap_add_2_rush", "task_16"), M("sq_cap_right", "task_1"),
               { dead: ["sq_cap_right"] }, 3.5, F("sq_cap_add_3_rush", "task_16"), M("sq_intro_cap", "task_2"),
-              { dead: ["sq_intro_cap"] }, 1, { mark: "captains_cleared" }],
+              { dead: guards }, { dead: ["sq_intro_cap"] }, 1, { mark: "captains_cleared" }],
             [{ dead: ["sq_cap_add_1_a", "sq_cap_add_1_b"] }, F("sq_cap_add_2_a", "task_7"), F("sq_cap_add_2_b", "task_14"),
               { dead: ["sq_cap_add_2_a", "sq_cap_add_2_b"] }, F("sq_cap_add_3_a", "task_13"), F("sq_cap_add_3_b", "task_15")],
           ],
         });
-        return `${intro}\n\n${oracles}\n\n${captains}`;
+        const gone = `def oracles_gone():\n    n = 0\n${NOTES.map((note) => `    if vex_security_${note}.gone:\n        n = n + 1`).join("\n")}\n    return n`;
+        return `${intro}\n\n${oracles}\n\n${gone}\n\n${captains}`;
       },
     },
   ],
