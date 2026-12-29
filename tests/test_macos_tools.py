@@ -318,19 +318,23 @@ class MacOsHostedScriptTests(unittest.TestCase):
 class SystemPasswordWindowTests(unittest.TestCase):
     """D1_MAC_SYSTEM_AUTH=1 (the launcher): root work goes through macOS's window, here a stand-in osascript that runs the script as is."""
 
-    def run_steps(self, tmp, body, auth="1", allow="1"):
+    def run_steps(self, tmp, body, auth="1", allow="1", finger=None):
         text = MAC_SH.read_text(encoding="utf-8")
         start = text.index("ROOT_STEPS=()")
         bin_dir = Path(tmp) / "bin"
         bin_dir.mkdir()
         for name, code in (("osascript", 'cat >/dev/null; echo "$3" >> "$T/asked"; [ "$ALLOW" = 1 ] || exit 1; exec sh -c "$2"'),
-                           ("socat", 'echo $$ >> "$T/pids"; echo "$@"; exec sleep 60'), ("sudo", 'echo "sudo $*" >> "$T/sudo"')):
+                           ("socat", 'trap "" TERM; echo $$ >> "$T/pids"; echo "$@"; exec sleep 60'), ("sudo", 'echo "sudo $*" >> "$T/sudo"; [ "$1" = -S ] || exit 0; [ "$FINGER" = 1 ] || exit 1; shift; exec "$@"')):
             f = bin_dir / name
             f.write_text(f"#!/bin/sh\n{code}\n", encoding="utf-8")
             f.chmod(0o755)
         code = "\n".join(["set -euo pipefail", "say() { echo \"$*\"; }", 'die() { echo "$*" >&2; exit 1; }', 'out="$T/run folder"', 'mkdir -p "$out"',
                           text[start:text.index("\ndie() {", start) + 1], body])
-        env = dict(os.environ, T=str(tmp), ALLOW=allow, D1_MAC_SYSTEM_AUTH=auth, PATH=f"{bin_dir}{os.pathsep}{os.environ['PATH']}")
+        pam = Path(tmp) / "pam.d"
+        pam.mkdir()
+        if finger is not None:                                    # a Mac whose sudo takes Touch ID; "1" = the finger is accepted
+            (pam / "sudo_local").write_text("auth       sufficient     pam_tid.so\n", encoding="utf-8")
+        env = dict(os.environ, T=str(tmp), ALLOW=allow, FINGER=finger or "", D1_MAC_PAM_DIR=str(pam), D1_MAC_SYSTEM_AUTH=auth, PATH=f"{bin_dir}{os.pathsep}{os.environ['PATH']}")
         return subprocess.run([find_bash(), "-c", code], env=env, capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=60)
 
     def test_the_steps_are_asked_for_once_and_run_as_written(self):
@@ -347,6 +351,14 @@ class SystemPasswordWindowTests(unittest.TestCase):
             r = self.run_steps(tmp, "sudo true; root_commit why; echo went-on", allow="0")
             self.assertEqual((r.returncode, r.stdout), (1, ""))
             self.assertIn("did not give permission", r.stderr)
+
+    def test_touch_id_comes_first_and_the_window_is_the_way_back(self):
+        for finger, window in (("1", False), ("0", True)):
+            with tempfile.TemporaryDirectory() as tmp:
+                r = self.run_steps(tmp, 'sudo touch "$T/a b"; root_commit why', finger=finger)
+                self.assertEqual(r.returncode, 0, r.stderr)
+                self.assertTrue((Path(tmp) / "a b").exists())
+                self.assertEqual((Path(tmp) / "asked").exists(), window)
 
     def test_a_terminal_still_uses_sudo(self):
         with tempfile.TemporaryDirectory() as tmp:

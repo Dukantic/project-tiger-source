@@ -150,8 +150,18 @@ sudo() {
     case "$1" in -v) return 0 ;; -n) return 1 ;; esac
     local step; printf -v step '%q ' "$@"; ROOT_STEPS+=("$step")
 }
+# Touch ID: macOS never offers it in the window below, only through sudo, on a Mac whose owner turned pam_tid on. Without a terminal
+# (setsid) and with an empty -S input, this sudo can ask for a finger but never for a password (pam_tid shows nothing under sudo -A).
+touch_id_root() {
+    grep -qsE '^auth[[:space:]].*pam_tid' "${D1_MAC_PAM_DIR:-/etc/pam.d}"/sudo "${D1_MAC_PAM_DIR:-/etc/pam.d}"/sudo_local || return 1
+    local rc=0
+    perl -MPOSIX=setsid -e 'setsid(); exec @ARGV or exit 1' sudo -S sh -c "$1" </dev/null >/dev/null 2>&1 &
+    AUTH_PID=$!; wait "$AUTH_PID" || rc=$?
+    AUTH_PID=''; return "$rc"
+}
 as_root() { # $1 = what the window says, $2 = the shell script. In the background, so a Stop does not wait for the window.
     local rc=0
+    ! touch_id_root "$2" || return 0
     osascript - "$2" "$1" <<'EOF' >/dev/null &
 on run argv
     do shell script (item 1 of argv) with prompt (item 2 of argv) with administrator privileges
@@ -512,7 +522,7 @@ cmd_run() {
     if [[ -n "$stale" ]]; then
         say "stopping leftovers of an earlier run:$stale"
         if [[ "$stale" == relays* ]]; then
-            sudo pkill -f "socat TCP-LISTEN:(80|443),bind=($LAB_IP|127\.0\.0\.1)" 2>/dev/null || true
+            sudo pkill -9 -f "socat TCP-LISTEN:(80|443),bind=($LAB_IP|127\.0\.0\.1)" 2>/dev/null || true   # -9: a relay run by root was seen to outlive a plain kill
             root_commit "Project Tiger wants to stop what an earlier game left running."
         fi
         pkill -f "$bin/(d1-responder|shadnet-server|d1-activity-host)" 2>/dev/null || true
@@ -906,7 +916,7 @@ cmd_hosted() { # $1 = orbit | mission1 | tower | together | test-together, $2 = 
     fi
     if (( RELAY80 )); then   # leftovers of an earlier hosted run that ended without its cleanup: this project's own relays only
         if pgrep -f "socat TCP-LISTEN:(80|443),bind=$HOST_IP,reuseaddr,fork TCP:$HOST_IP:200(80|43)" >/dev/null; then
-            sudo pkill -f "socat TCP-LISTEN:(80|443),bind=$HOST_IP,reuseaddr,fork TCP:$HOST_IP:200(80|43)" 2>/dev/null || true
+            sudo pkill -9 -f "socat TCP-LISTEN:(80|443),bind=$HOST_IP,reuseaddr,fork TCP:$HOST_IP:200(80|43)" 2>/dev/null || true   # -9: a relay run by root was seen to outlive a plain kill
             root_commit "Project Tiger wants to stop what an earlier game left running."
         fi
     fi
