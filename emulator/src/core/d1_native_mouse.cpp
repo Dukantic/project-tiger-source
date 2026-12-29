@@ -21,17 +21,16 @@
 //                      D1_MOUSE_RAW=0 keeps the earlier route that re-centres the system cursor.
 //   D1_MOUSE_LOOK_SENS  look sensitivity (default D1_MOUSE_SENS, else 1).
 //   D1_MOUSE_ADS_SENS   multiplies it while aim (L2, control 0) is held (default 1).
-//   D1_MOUSE_MATCH_AXES=0  keeps the game's own stick speed for each axis; by default a count
-//                      turns as far up as sideways.
-//   D1_MOUSE_DIRECT=0  sends the mouse through the game's stick handling, as before. By default the
-//                      mouse turns the view itself. The stick handling builds the turn speed up
-//                      while the stick is held over (0x91CEA0), caps it (0x91D417), slows or drags
-//                      it near a target (0x901580), and lets it change only so much a frame
-//                      (0x920B90, the speed kept at +0x110/+0x114 of the player): a mouse then
-//                      starts late, glides on and loses fast flicks. Direct look writes the
-//                      frame's angle over the result (0x91D9B5) and sets the kept speed to the
-//                      wanted one (0x920C7B), for a second after the mouse last moved, so a pad
-//                      keeps all of it.
+//   D1_MOUSE_MATCH_AXES=1  a count turns as far up as sideways; by default each axis keeps the
+//                      game's own stick speed.
+//   D1_MOUSE_DIRECT=1  (or F10 > Mouse) the mouse turns the view itself. Off by default. The stick
+//                      handling builds the turn speed up while the stick is held over (0x91CEA0),
+//                      caps it (0x91D417), slows or drags it near a target (0x901580), and lets it
+//                      change only so much a frame (0x920B90, the speed kept at +0x110/+0x114 of
+//                      the player): a mouse then starts late, glides on and loses fast flicks.
+//                      Direct look writes the frame's angle over the result (0x91D9B5) and sets the
+//                      kept speed to the wanted one (0x920C7B), for a second after the mouse last
+//                      moved, so a pad keeps all of it.
 //   D1_MOUSE_INVERT_Y=1 inverts the mouse's pitch (the game's own invert setting acts on the
 //                      stick only).
 //                      No reticle friction or slowdown is added to the mouse, as on Destiny 2's PC
@@ -113,8 +112,8 @@ std::atomic<int> g_probe_hits{0};
 // D1: atomics, since the F10 panel (D1Video) changes them while the game thread reads them.
 std::atomic<float> g_look_sensitivity{1.0f};
 std::atomic<float> g_ads_sensitivity{1.0f};
-bool g_match_axes = true;
-std::atomic<bool> g_direct{true};
+bool g_match_axes = false;
+std::atomic<bool> g_direct{false};
 bool g_direct_ready = false; // its three detours are in place
 std::atomic<bool> g_invert_y{false};
 

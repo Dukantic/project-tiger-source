@@ -64,7 +64,7 @@ std::string error;
 float fov_degrees = 0.0f; // 0: the game's own field of view
 float look_sensitivity = 1.0f, ads_sensitivity = 1.0f;
 bool invert_y = false;
-bool mouse_direct = true;
+bool mouse_direct = false;
 bool mouse_saved = false; // the config had mouse settings: applied on the first frame
 bool mouse_applied = false;
 int stats_mode = 0; // 0 off, 1 FPS, 2 full
@@ -744,7 +744,7 @@ void DrawMouseTab() {
         look_sensitivity = 1.0f;
         ads_sensitivity = 1.0f;
         invert_y = false;
-        mouse_direct = true;
+        mouse_direct = false;
         edited = done = true;
     }
     ImGui::Unindent(190.0f);
@@ -1188,7 +1188,7 @@ void Install() {
                 look_sensitivity = std::clamp(video.value("look_sensitivity", 1.0f), 0.05f, 10.0f);
                 ads_sensitivity = std::clamp(video.value("ads_sensitivity", 1.0f), 0.05f, 10.0f);
                 invert_y = video.value("invert_y", false);
-                mouse_direct = video.value("mouse_direct", true);
+                mouse_direct = video.value("mouse_direct", false);
                 mouse_saved = true;
             }
         }
