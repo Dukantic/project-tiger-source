@@ -4,20 +4,28 @@
 # es\act_venus_m05_vault\act_venus_m05_vault\enc_vault_m05.es
 #
 # The vault: the encounter of phase_vault_objective02, in the bundle enc_vault_m05 (slice set
-# 208). Five waves of Fallen (wave0 to wave4, with a servitor major), two interior groups (int1,
-# int2, with two vandals) and six follow squads, with the follow-up monitor and volume; the two
-# ambush volumes are not used. Authored from the row names; the order of the groups is ours except
-# wave4's, which recordings of the original show after the repairs. The interior groups stand by
-# the conduits their places are nearest to (int1 the first, int2 the second): int1 comes as the
-# power fails, int2 at the first repair, as in one measured run of the original. Not written: the
-# dynamic and explosive candy objects, the 60 firing areas and their influencers, the squad groups
-# (the rows list no children), the follow tasks (obj_vault_m05__task_follow and its stealth
-# variant) and the kill volume.
+# 208). Five waves of Fallen (wave0 to wave4, with a servitor major; no recording shows wave0 or
+# wave3 placed, so they are only declared), two interior groups (int1, int2, with two vandals) and
+# six follow squads, with the follow-up monitor and volume; the two ambush volumes are not used.
+# Authored from the row names; the order of the groups is ours except wave4's, which recordings of
+# the original show after the repairs. The interior groups stand by the conduits their places are
+# nearest to (int1 the first, int2 the second): int1 comes as the power fails, int2 at the first
+# repair, as in one measured run of the original. Not written: the dynamic and explosive candy
+# objects, the 60 firing areas and their influencers, the squad groups (the rows list no
+# children), the follow tasks (obj_vault_m05__task_follow and its stealth variant) and the kill
+# volume.
 
 @activity_bundle("enc_vault_m05")
 bool defend_done = false
 bool kill_done = false
 player_monitor pm_follow_up
+squad sq_wave0_f1
+squad sq_wave0_f2
+squad sq_wave3_f1
+squad sq_wave3_f2
+squad sq_wave3_f3
+squad sq_wave3_f4
+squad sq_wave3_f5
 squad sq_wave1_f1
 objective obj_vault_m05
 squad sq_wave1_f4

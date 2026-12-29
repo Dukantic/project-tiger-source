@@ -25,10 +25,20 @@ export const spec = {
   encountersComment: `The encounters are the mission's own bundles, each in the file named for its bundle (the FNV-1 of the file name is the bundle's group id; the names were recovered by hashing candidates against the export's group ids, see the README).`,
   rootComment: `The Archive (world ${W}; activity 189 and the activities that name the same world). The root starts nothing of its own: it declares the five phase rows of its bundle (named ${W}: the FNV-1 of that name is the bundle's group id) in the order they are played, and each phase is the mission file beside it. Authored for this project from the rows of the content export; the start slice, the objective order and the slice sequence come from the live capture (Xbox 360, build 51539) of this same world (provenance label capture); the place of the last phase (phase_vault_outro) is inferred; the flow inside a phase is read from row names and is ours or inferred wherever it says so. It is not Bungie's script (see the README beside the scripts). The bundle lists the phases in no order. The mission's dialogue and music sequences, its cinematics and checkpoints are not written.`,
   regionsComment: `The regions are the slice sets' own (FNV-1 of the names equals the region hashes: archive is slice set 0, vault 208; the public slice set 24 the mission starts in has no name found, so the script writes its region hash). The live capture (Xbox 360, build 51539; label capture) shows the party start in slice 24 (agreeing with the activity table) and move 24, 160, 64, 120 (a public walk across Venus), 0 (the interior) and 208 (the vault). The first phase plays in the start slice (its goto is done when the party enters slice 0, by its trigger); the other phases play in the slice their own name carries. The capture is of one run: it gives the order and the slices, not timings, and no timing is taken from it.`,
-  rootDecls: "object light_seq_event1",
+  rootDecls: "object light_seq_event1\nbool power_back = false",
   rootDefs: `# The vault's power is back: the light event returns to 0 (0 and 1 are its two recorded positions; that 0 is the light on is ours).
-def power_back():
-    light_seq_event1.set_device_position(0)`,
+# Called as the kill objective is done, so that the Ghost's line for it, counted from there too, comes with the light however long the
+# objective's own line is. 8.5 s: measured from the last Servitor's death in one run.
+def restore_power():
+    sc_restore_power.wake()
+
+def is_power_back():
+    return power_back
+
+script sc_restore_power():
+    sleep(8.5)
+    light_seq_event1.set_device_position(0)
+    power_back = true`,
   phases: [
     {
       name: "phase_goto_archive",
@@ -133,9 +143,9 @@ pf_po_vault_repair2.finish()
 sleep(15.3)  # the big wave is there at the repair, its objective this long after (measured)
 pf_po_kill.announce()
 sleep_until(${VA}.kill_cleared())
+${W}.restore_power()
 pf_po_kill.finish()
-sleep(8.5)  # measured from the last Servitor's death
-${W}.power_back()
+sleep_until(${W}.is_power_back())
 sleep(1)
 pf_po_vault_terminal.announce()
 pf_ia_vault_terminal.arm()
@@ -184,10 +194,11 @@ def cleared():
     },
     {
       bundle: VA,
-      header: `The vault: the encounter of phase_vault_objective02, in the bundle ${VA} (slice set 208). Five waves of Fallen (wave0 to wave4, with a servitor major), two interior groups (int1, int2, with two vandals) and six follow squads, with the follow-up monitor and volume; the two ambush volumes are not used. Authored from the row names; the order of the groups is ours except wave4's, which recordings of the original show after the repairs. The interior groups stand by the conduits their places are nearest to (int1 the first, int2 the second): int1 comes as the power fails, int2 at the first repair, as in one measured run of the original. Not written: the dynamic and explosive candy objects, the 60 firing areas and their influencers, the squad groups (the rows list no children), the follow tasks (obj_vault_m05__task_follow and its stealth variant) and the kill volume.`,
+      header: `The vault: the encounter of phase_vault_objective02, in the bundle ${VA} (slice set 208). Five waves of Fallen (wave0 to wave4, with a servitor major; no recording shows wave0 or wave3 placed, so they are only declared), two interior groups (int1, int2, with two vandals) and six follow squads, with the follow-up monitor and volume; the two ambush volumes are not used. Authored from the row names; the order of the groups is ours except wave4's, which recordings of the original show after the repairs. The interior groups stand by the conduits their places are nearest to (int1 the first, int2 the second): int1 comes as the power fails, int2 at the first repair, as in one measured run of the original. Not written: the dynamic and explosive candy objects, the 60 firing areas and their influencers, the squad groups (the rows list no children), the follow tasks (obj_vault_m05__task_follow and its stealth variant) and the kill volume.`,
       body(e) {
         e.bools.push("defend_done = false", "kill_done = false");
         e.mon("pm_follow_up");
+        e.sq(/^sq_wave0_/, /^sq_wave3_/); // declared, never placed: never-placed.tsv has them all
         return `def begin_defend():
     sc_defend.wake()
 

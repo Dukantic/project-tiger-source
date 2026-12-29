@@ -86,7 +86,7 @@ describe("The Archive's vault, in the original's order (replay)", { skip: !file 
           ["the first repair", use("pf_ia_vault_repair1")], ["int2", placed("sq_int2_f1")], ["the second repair", use("pf_ia_vault_repair2")],
           ["wave4", placed("sq_wave4_f1")], ["the power is back", back], ["the last use of the terminal", use("pf_ia_vault_terminal")],
         ]);
-        assert.ok(plays("seq_vn05_020_s127") >= back - 1, "the line for the power's return");
+        assert.ok(Math.abs(plays("seq_vn05_020_s127") - back) < 1, "the Ghost's line comes with the power's return");
       });
       it("plays the Ghost's lines at the terminal before the alarm, and ends the fight's music at its last use", () => {
         inOrder([

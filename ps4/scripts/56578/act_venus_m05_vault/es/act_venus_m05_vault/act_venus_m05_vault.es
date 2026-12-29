@@ -48,6 +48,7 @@ act_venus_m05_vault_mission4 phase_vault_objective02
 act_venus_m05_vault_mission5 phase_vault_outro
 
 object light_seq_event1
+bool power_back = false
 encounter_handle bundle_a7fdba00  # recorded sequences
 
 @startup()
@@ -56,8 +57,18 @@ script ss_act_venus_m05_vault():
     c_lifetime_script_utilities.get_lifetime_sensor().set_state(e_activity_lifetime_state.pregame)
 
 # The vault's power is back: the light event returns to 0 (0 and 1 are its two recorded positions; that 0 is the light on is ours).
-def power_back():
+# Called as the kill objective is done, so that the Ghost's line for it, counted from there too, comes with the light however long the
+# objective's own line is. 8.5 s: measured from the last Servitor's death in one run.
+def restore_power():
+    sc_restore_power.wake()
+
+def is_power_back():
+    return power_back
+
+script sc_restore_power():
+    sleep(8.5)
     light_seq_event1.set_device_position(0)
+    power_back = true
 
 # recorded opening orders: made as the phase starts, opened at the step below
 def make_recorded_4():

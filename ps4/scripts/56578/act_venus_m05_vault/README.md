@@ -72,7 +72,7 @@ Regions: the first phase plays in the start slice (its goto is done on entering 
 ## Replay
 
 Against the content export, with the lab assist (20 s) releasing the player-only waits: `phase_goto_archive` begins at 0 s, `phase_archive_objective01` 23, `phase_goto_vault` 111, `phase_vault_objective02` 134, `phase_vault_outro` 431, `activity_complete` at about 435 s with 20 assists. Most of it is assist waits where a player would be the real wait.
-The test also checks that every declared member (91 of them) is a row of its bundle with the row type of its native type, and that the objectives are announced in the capture's order.
+The test also checks that every declared member (176 of them) is a row of its bundle with the row type of its native type, and that the objectives are announced in the capture's order.
 
 ## Values that are not content rows
 

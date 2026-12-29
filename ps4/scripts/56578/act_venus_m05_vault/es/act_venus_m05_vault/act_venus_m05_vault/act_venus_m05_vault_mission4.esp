@@ -68,10 +68,10 @@ script main():
     pf_po_kill.announce()
     pf_po_kill._player_objective.nav_point_activate(pf_po_vault_terminal._nav_point)  # waypoint: the live capture's
     sleep_until(enc_vault_m05.kill_cleared())
+    act_venus_m05_vault.restore_power()
     pf_po_kill._player_objective.nav_point_clear()  # waypoint: the live capture's
     pf_po_kill.finish()
-    sleep(8.5)  # measured from the last Servitor's death
-    act_venus_m05_vault.power_back()
+    sleep_until(act_venus_m05_vault.is_power_back())
     sleep(1)
     pf_po_vault_terminal.announce()
     pf_ia_vault_terminal.arm()
