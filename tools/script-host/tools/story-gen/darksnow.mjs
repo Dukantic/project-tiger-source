@@ -18,6 +18,21 @@ const KILL = "kill_taken_objective";
 const AIR = "goto_airfield_trigger_volume_objective";
 const EXFIL = "exfil_trigger_volume_objective";
 
+// The scene of the party's ship as the outro reaches it: a row of the phase before, found by that phase's name.
+const SHIP_CLASS = `# SPDX-FileCopyrightText: Copyright 2026 Destiny 1 Preservation Project
+# SPDX-License-Identifier: GPL-2.0-or-later
+#
+# es\\${W}\\${W}_hovering_ship.esu
+#
+# The party's ship at the airfield (row <phase>.ci_159_sep_entry). Its phase starts the scene; the
+# outro ends it here. Our name for the class.
+
+cinematic ci_159_sep_entry
+
+def leave():
+    ci_159_sep_entry.stop()
+`;
+
 export const spec = {
   world: W,
   phaseBundle: PHASES,
@@ -25,7 +40,7 @@ export const spec = {
   start: ["stronghold", "intro_cine_stronghold_phase"],
   pad: 30,
   binds: { 3: [["reveal_trigger", "reveal_volume"]], 5: [["ship_fly_in_trigger", "ship_fly_in_volume"]] },
-  extraClasses: [[`${W}_cutscene`, CUTSCENE_CLASS(W)]],
+  extraClasses: [[`${W}_cutscene`, CUTSCENE_CLASS(W)], [`${W}_hovering_ship`, SHIP_CLASS]],
   encountersComment: `The encounters are the mission's own bundles; none has a name found, so each is a file named for its group id. Which phase and objective a squad belongs to is ours; that one run of the live capture serves it, and in which order, is capture (see the README). The dialogue and music bundle (0x1702136e) is not written.`,
   rootComment: `The Coming War (world ${W}; activity 235 and the activities that name the same world). The root starts nothing of its own: it declares the seven phase rows of its bundle (0xc07cc82c; no name was found for it, so the bundle is named by its group id) in the order they are played, and each phase is the mission file beside it. Authored for this project from the rows of the content export; the start slice, the objective order and the slice sequence come from one run of the live capture (Xbox 360, build 51539) of this same world (provenance label capture); the place of the outro phase (outro_cine_airfield_phase) is inferred; the flow inside a phase is read from row names and is ours or inferred wherever it says so. It is not Bungie's script (see the README beside the scripts). The bundle lists the phases in no order. The mission's dialogue and music sequences, its other cinematics and checkpoints are not written.`,
   regionsComment: `The regions are the slice sets' own (FNV-1 of the names equals the region hashes: airfield is slice sets 0 and 1, which share one hash, base slice set 8, and stronghold slice sets 24 and 25, which share another). One run of the live capture (Xbox 360, build 51539; label capture) shows the party start in slice 25 (the activity table's start) and move 25, 24, 8, 0 and then, once the activity is complete, 1. A phase's region here is the slice its first objective is served in: the opening cinematic plays in slice 25 before the first objective, the first two objectives are served in 24 and 25, the reveal and the way to the airfield are served in 8, and the exfil in 0. The capture is of one run: it gives the order and the slices, not timings, and no timing is taken from it.`,
@@ -108,9 +123,9 @@ ${AIR}.finish()`,
       name: "exfil_airfield_phase",
       region: "airfield",
       short: "exfil from the airfield",
-      comment: `the airfield. One objective, ${EXFIL} (a volume with its own trigger; one run of the live capture shows it active in slice 0). The airfield's bundle (${AIRFIELD}) is served on the entry to slice 0: its squads, in four groups in the order that run shows them change, are placed as the objective starts (ours: which objective they belong to is not observed). The ship's fly-in trigger (ship_fly_in_trigger, with its volume ship_fly_in_volume) is crossed before the exfil is done (inferred from the row names; trigger firing is never on the wire). The phase's wipe-players hop-on (never used in that run), its cinematic ci_159_sep_entry (unidentified), its return-to-orbit override and the airfield's other rows are not written.`,
+      comment: `the airfield. One objective, ${EXFIL} (a volume with its own trigger; one run of the live capture shows it active in slice 0). The airfield's bundle (${AIRFIELD}) is served on the entry to slice 0: its squads, in four groups in the order that run shows them change, are placed as the objective starts (ours: which objective they belong to is not observed). The ship's fly-in trigger (ship_fly_in_trigger, with its volume ship_fly_in_volume) is crossed before the exfil is done (inferred from the row names; trigger firing is never on the wire). The ship the party leaves with is the phase's own cinematic row ci_159_sep_entry, an in-world scene: the content's scene 159_sep_entry has two shots, 159_sep_intro_010 and then 159_sep_idle_010, whose only actor is the party's equipped ship (the actor kind the Tower's hangar landings and the orbit scenes use). It plays as the fly-in trigger fires (inferred from the two names; the recording gives no cinematic). Nothing waits for its end: its last shot is read as one that repeats (its flag, and its name; inferred). The phase's wipe-players hop-on (never used in that run), its return-to-orbit override and the airfield's other rows are not written.`,
       objectives: [EXFIL],
-      decls: [["trigger_volume", "ship_fly_in_volume"], ["player_trigger", "ship_fly_in_trigger"]],
+      decls: [["trigger_volume", "ship_fly_in_volume"], ["player_trigger", "ship_fly_in_trigger"], ["cinematic", "ci_159_sep_entry"]],
       encs: [AIRFIELD],
       body: `${AIRFIELD}.begin_airfield()
 ${AIRFIELD}.harvester_crash()
@@ -118,6 +133,7 @@ ${AIRFIELD}.exfil()
 sleep(2.8)
 ${EXFIL}.announce()
 sleep_until(ship_fly_in_trigger.is_triggered())
+ci_159_sep_entry.start()  # the party's ship flies in and hovers
 sleep_until(${EXFIL}.reached())
 ${EXFIL}.finish()
 ${AIRFIELD}.ship_arrived()`,
@@ -129,10 +145,13 @@ ${AIRFIELD}.ship_arrived()`,
       outro: true,
       comment: `the end of the mission. One run of the live capture shows the activity complete once the exfil is done and one cinematic playing after it (in slice 1, the airfield's second slice); which cinematic it is is not observed, so that this phase is that one is inferred from its name and the type-60 order, and it is scripted last. The activity is completed as the phase starts (that run shows the completion before the cinematic), then the fade-out sequence plays (its order against the cinematic is inferred from the names), then the cinematic bookend_159_sep_exit_cinematic. The lifetime then ends the game after the results (30 follows the #506 scripts' usage, unverified). What the cinematic shows is not written; playback is never on the wire.`,
       objectives: [],
-      instances: [[`${W}_cutscene`, "bookend_159_sep_exit_cinematic"]],
+      instances: [[`${W}_cutscene`, "bookend_159_sep_exit_cinematic"], [`${W}_hovering_ship`, "exfil_airfield_phase"]],
       body: `sleep(3.9)
 set_activity_complete()
 sleep(0.5)
+# ours: the hovering ship's scene ends as the film with the same ship begins. With two playing, a report of a film's end that
+# names no row is passed to neither, and the mission would not end.
+exfil_airfield_phase.leave()
 bookend_159_sep_exit_cinematic.play()
 sleep_until(bookend_159_sep_exit_cinematic.done())`,
     },

@@ -67,7 +67,7 @@ Order is `capture` except the two cinematic phases, which are inferred (above). 
 | 3 | `enter_base_phase` | `stronghold` (24, then 8) | investigate the base (goto) | `bundle_0e747941` | the visage and first psion squads, then the trigger |
 | 4 | `taken_reveal_base_phase` | `base` (8) | kill the Taken | `bundle_0e747941` | the reveal trigger, then the knight and hall squads, done once the knight is dead (ours; the knight is a named boss with a health bar, Syrok, Word of Oryx, and the step ends when it dies: footage of the original, order and presence only. It is never carried on) |
 | 5 | `goto_airfield_phase` | `base` (8, then 0) | goto the airfield | `bundle_0e747941` | the hall phalanxes and anchors, then the trigger (the capture crosses the next phase's fly-in trigger about 6 s before this one; the phase arms its trigger as it starts and a fire within the 10 s before that still counts (an older one is forgotten), so either order works) |
-| 6 | `exfil_airfield_phase` | `airfield` (0) | exfil (goto) | `bundle_15823806` | the four airfield groups; the fly-in trigger (the capture crosses it first, before the goto trigger of the previous phase) and the exfil trigger; nothing waits on a squad |
+| 6 | `exfil_airfield_phase` | `airfield` (0) | exfil (goto) | `bundle_15823806` | the four airfield groups; the fly-in trigger (the capture crosses it first, before the goto trigger of the previous phase) and the exfil trigger; the party's ship (`ci_159_sep_entry`) flies in at the fly-in trigger; nothing waits on a squad |
 | 7 | `outro_cine_airfield_phase` | `airfield` (0 and 1) | none | none | `set_activity_complete()`, the fade-out sequence, the outro cinematic (inferred), the lifetime's `end_game(30)` |
 
 Regions: a phase's region is the slice its first objective is served in in that run (the cinematic phases take the slice they play in).
@@ -88,13 +88,13 @@ The test also checks that every declared member (61 of them) is a row of its bun
 ## Not observable (open)
 
 Sequences, music and cinematic playback, trigger conditions, what causes a transition, counters, the objectives one run of the live capture never shows, failure and retry, checkpoints and rewards are in neither the rows nor the capture.
-Open: which cinematic each of the two is; the trip-mine objective (never activates in that run); the conditions of the triggers; the ship's fly-in and its wipe-players hop-on (never used).
+Open: which cinematic each of the two is; the trip-mine objective (never activates in that run); the conditions of the triggers; when the original starts and ends the ship's scene (`ci_159_sep_entry`: what it shows is content, its start at the fly-in trigger is inferred from the names, its end as the outro's film begins is ours); the wipe-players hop-on (never used).
 Everything the scripts do about them is ours and labelled so above.
 
 ## Not written
 
 - The dialogue and music sequences (`0x1702136e`) and the objectives' own incoming and completion lines beyond waiting on them.
-- The phase bundle's two ghost links, the cinematic `ci_154a_sto`, `ci_159_sep_entry`, the trip-mine objective and its mine object and nav point, the wipe-players hop-on, the return-to-orbit overrides, the nav points.
+- The phase bundle's two ghost links, the cinematic `ci_154a_sto`, the trip-mine objective and its mine object and nav point, the wipe-players hop-on, the return-to-orbit overrides, the nav points.
 - The stronghold's other squads (mid, anchor, ledge, below-ledge, dropship, scare tactics, crawlers), its objects, sequences, triggers, command scripts and firing areas.
 - The base's ambush, back-hall, portal and casualty squads, its lures and strobes and its doors; the airfield's interior and second bridge psion squads, its blight and carrier prefabs and its doors.
 - The squad groups (the rows list no children).
