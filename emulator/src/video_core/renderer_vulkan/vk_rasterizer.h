@@ -12,6 +12,7 @@
 #include "video_core/renderer_vulkan/d1_draw_perf.h"
 #include "video_core/renderer_vulkan/d1_native_pass.h"
 #include "video_core/renderer_vulkan/d1_undo.h"
+#include "video_core/renderer_vulkan/host_passes/fsr2_pass.h"
 #include "video_core/renderer_vulkan/vk_pipeline_cache.h"
 #include "video_core/renderer_vulkan/vk_scheduler.h"
 #include "video_core/texture_cache/texture_cache.h"
@@ -69,6 +70,11 @@ public:
 
     [[nodiscard]] VideoCore::TextureCache& GetTextureCache() noexcept {
         return texture_cache;
+    }
+
+    /// D1: FSR 2, which needs to see the frame's draws (see D1NoteFsr2Draw).
+    [[nodiscard]] HostPasses::Fsr2Pass& GetFsr2() noexcept {
+        return fsr2;
     }
 
     void Draw(bool is_indexed, u32 index_offset = 0, const D1AheadDraw* d1_ahead = nullptr);
@@ -168,6 +174,8 @@ private:
     void OcclusionWrite(u64* results, u32 pairs, u64 samples);
 
     void PrepareRenderState(const GraphicsPipeline* pipeline);
+    void D1NoteFsr2Draw(const GraphicsPipeline* pipeline);
+    void D1CaptureForFsr2(VideoCore::ImageId frame_id);
     RenderState BeginRendering(const GraphicsPipeline* pipeline);
     void Resolve();
     void DepthStencilCopy(bool is_depth, bool is_stencil);
@@ -176,7 +184,9 @@ private:
     void UpdateDynamicState(const GraphicsPipeline* pipeline, bool is_indexed) const;
     // D1: the state is computed from `regs` into `dynamic_state`, so that with
     // D1_DEFER_DYNAMIC_STATE the recording thread can run them on a register snapshot.
-    void UpdateViewportScissorState(const AmdGpu::Regs& regs, DynamicState& dynamic_state) const;
+    std::pair<float, float> ViewportDepthRange(const AmdGpu::Regs& regs, u32 index) const;
+    void UpdateViewportScissorState(const AmdGpu::Regs& regs, DynamicState& dynamic_state,
+                                    std::pair<float, float> d1_offset) const;
     void UpdateDepthStencilState(const AmdGpu::Regs& regs, DynamicState& dynamic_state) const;
     void UpdatePrimitiveState(const AmdGpu::Regs& regs, DynamicState& dynamic_state,
                               bool is_indexed) const;
@@ -235,6 +245,14 @@ private:
     boost::icl::interval_set<VAddr> mapped_ranges;
     Common::SxLock mapped_ranges_mutex;
     PipelineCache pipeline_cache;
+    HostPasses::Fsr2Pass fsr2;
+    /// The depth targets noted for FSR 2 lately.
+    struct D1Fsr2Depth {
+        u64 uid;
+        VideoCore::TextureCache::ImageDesc desc;
+    };
+    std::vector<D1Fsr2Depth> d1_fsr2_depths;
+    VAddr d1_filled_frame{}; ///< the displayed surface the last opaque draw on one covered
     const bool host_markers_enabled;
     const bool guest_markers_enabled;
     const u32 submit_draw_interval;
@@ -275,6 +293,7 @@ private:
         bool needs_barrier{};
         u32 local_read_image{};      ///< D1_LOCAL_READ: the pipeline's
         u32 local_read_binding{~0u}; ///< D1_LOCAL_READ: its index in image_bindings
+        std::pair<float, float> d1_viewport_offset{}; // FSR 2
         // D1_PIPELINE_AHEAD
         std::unordered_map<const Shader::Info*, std::unique_ptr<D1StageClone>> d1_clones;
         std::array<const Shader::Info*, Shader::MaxStageTypes> d1_stage_view{};
@@ -293,8 +312,7 @@ private:
 #else
     [[gnu::always_inline]] inline
 #endif
-        static DrawScratch&
-        Scratch() {
+        static DrawScratch& Scratch() {
         // A plain pointer: constant-initialised, so no per-use guard check (a thread_local object
         // with a constructor is checked on every access).
         thread_local DrawScratch* scratch = nullptr;

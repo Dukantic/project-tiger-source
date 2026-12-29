@@ -16,7 +16,10 @@
 namespace Serialization {
 /* You should increment versions below once corresponding serialization scheme is changed. */
 static constexpr u32 ShaderBinaryVersion = 13u;
-static constexpr u32 ShaderMetaVersion = 9u;
+static constexpr u32 ShaderMetaVersion = 10u;
+// D1: the same followed by Info::view_matrix, which only FSR 2 needs: entries stay valid
+// without it while FSR 2 is off.
+static constexpr u32 ShaderMetaViewVersion = 11u;
 static constexpr u32 PipelineKeyVersion = 5u;
 } // namespace Serialization
 
@@ -71,11 +74,15 @@ void RegisterShaderMeta(const Shader::Info& info,
     Serialization::Archive ar;
     Serialization::Writer meta{ar};
 
-    meta.Write(Serialization::ShaderMetaVersion);
+    meta.Write(info.view_matrix.scanned ? Serialization::ShaderMetaViewVersion
+                                        : Serialization::ShaderMetaVersion);
     meta.Write(Serialization::ShaderBinaryVersion);
 
     meta.Write(perm_hash);
     meta.Write(perm_idx);
+    if (info.view_matrix.scanned) {
+        meta.Write(info.view_matrix);
+    }
 
     spec.Serialize(ar);
     info.Serialize(ar);
@@ -100,7 +107,9 @@ bool LoadShaderMeta(Serialization::Archive& ar, Shader::Info& info,
 
     u32 meta_version{};
     meta.Read(meta_version);
-    if (meta_version != Serialization::ShaderMetaVersion) {
+    const bool has_view = meta_version == Serialization::ShaderMetaViewVersion;
+    if (!has_view &&
+        (meta_version != Serialization::ShaderMetaVersion || EmulatorSettings.IsFsr2Enabled())) {
         return false;
     }
 
@@ -113,6 +122,9 @@ bool LoadShaderMeta(Serialization::Archive& ar, Shader::Info& info,
     u64 perm_hash_ar{};
     meta.Read(perm_hash_ar);
     meta.Read(perm_idx);
+    if (has_view) {
+        meta.Read(info.view_matrix);
+    }
 
     spec.Deserialize(ar);
     info.Deserialize(ar);

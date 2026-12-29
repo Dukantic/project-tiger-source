@@ -6,6 +6,7 @@
 // moves only on `tick`, one script tick per message, so the same messages
 // replay to the same outputs.
 
+import { applySizes } from "./squad_sizes.mjs";
 import { StillWaiting } from "./still_waiting.mjs";
 import { pathToFileURL } from "node:url";
 import { join } from "node:path";
@@ -25,6 +26,7 @@ import { NamedMembers, comeAndGo } from "./named_members.mjs";
 import { keepVerbs } from "./verb_names.mjs";
 import { Carriers, carriersOn, dropsRunOn } from "./carriers.mjs";
 import { ConsoleScans } from "./console_scans.mjs";
+import { darknessZones } from "./darkness_zones.mjs";
 import { DoorOpens } from "./door_opens.mjs";
 import { Players, installPlayerVerbs } from "./players.mjs";
 import { GhostScans, installGhostScanVerbs } from "./ghost_scans.mjs";
@@ -150,6 +152,8 @@ export class ActivitySession {
       this.bundles = parseBundles(options.bundles);
       this.standIn = false;
       this.bundleNotes = [];
+      const sized = applySizes(this.bundles, this.types.Squad);
+      if (sized > 0) this.bundleNotes.push(`squads: ${sized} with the original's number of enemies`);
       // The scripts' own declarations name each Encounter row's archetype.
       const twins = standInBundles(scripts, this.activity, this.types, {
         extra: this.bundles.map((t) => t.bundle),
@@ -528,6 +532,9 @@ export class ActivitySession {
 
   start() {
     this.runtime.start();
+    // the steps the content makes a darkness zone, whatever the script says
+    const zones = process.env.D1_SCRIPTS_DARKNESS_ZONES === "1" ? darknessZones(this.activity.name) : [];
+    for (const p of this.runtime.phases) if (zones.includes(this.phaseRowOf.get(p.declName) ?? p.declName)) p.hardWipe = true;
     this.assist?.scan();
     this.collect();
     this.out.unshift({

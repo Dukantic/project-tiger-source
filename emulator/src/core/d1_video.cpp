@@ -45,6 +45,7 @@
 #include "imgui/notifications_layer.h"
 #include "video_core/renderdoc.h"
 #include "video_core/renderer_vulkan/vk_presenter.h"
+#include "video_core/renderer_vulkan/vk_rasterizer.h"
 
 #ifdef _WIN32
 #include <windows.h>
@@ -65,7 +66,7 @@ std::string error;
 float fov_degrees = 0.0f; // 0: the game's own field of view
 float look_sensitivity = 1.0f, ads_sensitivity = 1.0f;
 bool invert_y = false;
-bool mouse_direct = true;
+bool mouse_direct = false;
 bool mouse_saved = false; // the config had mouse settings: applied on the first frame
 bool mouse_applied = false;
 int stats_mode = 0; // 0 off, 1 FPS, 2 full
@@ -878,7 +879,21 @@ void DrawVideoTab() {
         const bool fsr_changed = ImGui::Checkbox("##fsr", &fsr.enable);
         Help("Upscales the game's image to the window with FSR 1. Most useful with a Resolution "
              "below your window's. Applies now.");
-        ImGui::BeginDisabled(!fsr.enable);
+        auto& fsr2 = presenter->GetRasterizer().GetFsr2();
+        bool fsr2_enable = fsr2.settings.enable;
+        Label("AMD FSR 2 (experimental)");
+        const bool fsr2_changed = ImGui::Checkbox("##fsr2", &fsr2_enable);
+        if (fsr2_changed) {
+            fsr2.settings.enable = fsr2_enable;
+        }
+        Help("Builds the image from several frames. The game does not say how its objects move, "
+             "only the camera's movement is followed: enemies, vehicles and your weapon can blur "
+             "or leave trails. When it cannot be used, FSR 1 or plain scaling is. Applies now; "
+             "if it finds no camera, restart the game.");
+        if (fsr2_enable) {
+            Help(fsr2.Status());
+        }
+        ImGui::BeginDisabled(!fsr.enable && !fsr2_enable);
         Label("FSR sharpening");
         const bool rcas_changed = ImGui::Checkbox("##rcas", &fsr.use_rcas);
         ImGui::BeginDisabled(!fsr.use_rcas);
@@ -896,6 +911,10 @@ void DrawVideoTab() {
             EmulatorSettings.SetFsrEnabled(fsr.enable);
             save_fsr = true;
         }
+        if (fsr2_changed && !EnvSet("D1_FSR2")) {
+            EmulatorSettings.SetFsr2Enabled(fsr2_enable);
+            save_fsr = true;
+        }
         if (rcas_changed && !EnvSet("D1_RCAS")) {
             EmulatorSettings.SetRcasEnabled(fsr.use_rcas);
             save_fsr = true;
@@ -907,8 +926,10 @@ void DrawVideoTab() {
         if (save_fsr) {
             EmulatorSettings.Save();
         }
-        if (EnvSet("D1_FSR") || EnvSet("D1_RCAS") || EnvSet("D1_RCAS_STRENGTH")) {
-            Help("D1_FSR, D1_RCAS or D1_RCAS_STRENGTH is set: env-overridden fields are not "
+        if (EnvSet("D1_FSR") || EnvSet("D1_FSR2") || EnvSet("D1_RCAS") ||
+            EnvSet("D1_RCAS_STRENGTH")) {
+            Help("D1_FSR, D1_FSR2, D1_RCAS or D1_RCAS_STRENGTH is set: env-overridden fields are "
+                 "not "
                  "saved to config.json and apply again at next start.");
         }
 #ifdef __APPLE__
@@ -945,7 +966,7 @@ void DrawMouseTab() {
         look_sensitivity = 1.0f;
         ads_sensitivity = 1.0f;
         invert_y = false;
-        mouse_direct = true;
+        mouse_direct = false;
         edited = done = true;
     }
     ImGui::Unindent(190.0f);
@@ -1384,12 +1405,13 @@ void Install() {
             metalfx_on = video.value("metalfx", true);
             metalfx_output = std::clamp(video.value("metalfx_output", 100u), 50u, 100u);
             far_shadows = std::clamp(video.value("far_shadows", 1), 0, 3);
-            mouse_direct = video.value("mouse_direct", true);
+            mouse_direct = video.value("mouse_direct", false);
             compression = video.value("image_compression", false);
             if (video.contains("look_sensitivity")) {
                 look_sensitivity = std::clamp(video.value("look_sensitivity", 1.0f), 0.05f, 10.0f);
                 ads_sensitivity = std::clamp(video.value("ads_sensitivity", 1.0f), 0.05f, 10.0f);
                 invert_y = video.value("invert_y", false);
+                mouse_direct = video.value("mouse_direct", false);
                 mouse_saved = true;
             }
         }

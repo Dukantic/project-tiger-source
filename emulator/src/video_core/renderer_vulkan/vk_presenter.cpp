@@ -525,6 +525,8 @@ Presenter::Presenter(Frontend::WindowSDL& window_, AmdGpu::Liverpool* liverpool_
         static_cast<float>(EmulatorSettings.GetRcasAttenuation() / 1000.f);
 
     metalfx_pass.Create(device, instance.GetAllocator(), num_images);
+    rasterizer->GetFsr2().settings.enable = EmulatorSettings.IsFsr2Enabled();
+
     fsr_pass.Create(device, instance.GetAllocator(), num_images);
     pp_pass.Create(device, swapchain.GetSurfaceFormat().format);
 
@@ -787,18 +789,38 @@ Frame* Presenter::PrepareFrame(const Libraries::VideoOut::BufferAttributeGroup& 
                     vk::PipelineStageFlagBits2::eFragmentShader, vk::AccessFlagBits2::eShaderRead);
     runtime.FlushBarriers();
 
+    using Libraries::VideoOut::PixelFormat;
+    const auto fsr2_view = rasterizer->GetFsr2().Render(
+        draw_scheduler.CommandBuffer(),
+        {
+            .image = image.info.guest_address,
+            .view = image_view,
+            .format = view_info.format,
+            .srgb_encoded = attribute.attrib.pixel_format == PixelFormat::A2R10G10B10Srgb,
+            .hdr =
+                frame->is_hdr || attribute.attrib.pixel_format == PixelFormat::A2R10G10B10Bt2020Pq,
+            .size = image_size,
+            .output_size = {frame->width, frame->height},
+            .sharpen = fsr_settings.use_rcas,
+            .rcas_attenuation = fsr_settings.rcas_attenuation,
+        });
+    if (fsr2_view) {
+        image_view = *fsr2_view;
+    }
+
     // Vulkan has no sRGB variant of the 10-bit format, so an A2R10G10B10Srgb buffer reaches
     // the post process pass still sRGB encoded and has to be decoded there instead.
     pp_settings.srgb_input =
         attribute.attrib.pixel_format == Libraries::VideoOut::PixelFormat::A2R10G10B10Srgb;
 
     const auto show = [this, frame, image_size, game_image = image.GetImage(),
-                       game_view = image_view, format = view_info.format, fsr = fsr_settings,
+                       game_view = image_view, fsr2_done = fsr2_view.has_value(),
+                       format = view_info.format, fsr = fsr_settings,
                        pp = pp_settings](vk::CommandBuffer cmdbuf) {
         vk::ImageView image_view = game_view;
         vk::ImageView upscaled{};
         vk::Extent2D metalfx_size{};
-        if (metalfx_enabled.load(std::memory_order_relaxed)) {
+        if (!fsr2_done && metalfx_enabled.load(std::memory_order_relaxed)) {
             const u32 percent = metalfx_output.load(std::memory_order_relaxed);
             metalfx_size.width = frame->width * percent / 100;
             metalfx_size.height = frame->height * percent / 100;
@@ -810,9 +832,14 @@ Frame* Presenter::PrepareFrame(const Libraries::VideoOut::BufferAttributeGroup& 
         d1_scaling.output_height = upscaled ? metalfx_size.height : 0;
         d1_scaling.window_width = frame->width;
         d1_scaling.window_height = frame->height;
-        image_view = upscaled ? upscaled
-                              : fsr_pass.Render(cmdbuf, image_view, image_size,
-                                                {frame->width, frame->height}, fsr, frame->is_hdr);
+        if (fsr2_done) {
+            DebugState.is_using_fsr = true;
+        } else {
+            image_view = upscaled
+                             ? upscaled
+                             : fsr_pass.Render(cmdbuf, image_view, image_size,
+                                               {frame->width, frame->height}, fsr, frame->is_hdr);
+        }
         pp_pass.Render(cmdbuf, image_view, image_size, *frame, pp);
     };
     D1Cmd{draw_scheduler}.Run(show);
