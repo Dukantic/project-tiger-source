@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Copyright 2026 Destiny 1 Preservation Project
 // SPDX-License-Identifier: GPL-2.0-or-later
 // Wolves' Gambit (quest_safari), offline: "Destroy the Oracles" counts the six Oracles, one after the other, and is done with the sixth,
-// whoever is left of their guards. It needs the content export (D1_BUNDLES_DIR) and says nothing about the game itself.
+// whoever is left of their guards; Variks speaks as they come. It needs the content export (D1_BUNDLES_DIR) and says nothing about the game itself.
 
 import assert from "node:assert/strict";
 import { dirname, join, resolve } from "node:path";
@@ -114,6 +114,25 @@ describe("Wolves' Gambit (replay, assist off)", { skip }, () => {
     s.kill(GUARDS);
     s.wait(30);
     assert.ok(s.phases.includes("phase_raid_bridge_end"), "all are dead");
+  });
+
+  it("Variks announces the Oracles", async () => {
+    const s = await atOracles();
+    const plays = (name) => s.at(new RegExp(`${name} t5#\\d+ sequence play`));
+    const gone = [];
+    assert.ok(plays("oracle_1_dialog") !== undefined, "with the objective");
+    s.wait(15); // the first line is over
+    assert.equal(plays("oracle_2_dialog"), undefined, "no Oracle destroyed yet");
+    for (const note of NOTES) {
+      s.destroy(note);
+      gone.push(s.session.runtime.now);
+      s.wait(8);
+    }
+    // the host asks a wait once a second, and there are two of them: the Oracle's own and the line's
+    const near = (name, from, after) => assert.ok(plays(name) >= from + after - 0.1 && plays(name) < from + after + 2.5, `${name} at ${plays(name)} s, an Oracle destroyed at ${from} s`);
+    near("oracle_2_dialog", gone[0], 0);
+    near("oracle_3_dialog", gone[1], 2.8);
+    near("oracle_last_dialog", gone[4], 3.1);
   });
 
   it("an Oracle nobody destroys stays", async () => {

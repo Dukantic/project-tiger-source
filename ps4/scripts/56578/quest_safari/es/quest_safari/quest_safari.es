@@ -11,8 +11,9 @@
 # live capture (Xbox 360, build 51539) of this same world (provenance label capture); the place of
 # the first and the last phase (phase_headlands and phase_raid_bridge_end) is inferred; the flow
 # inside a phase is read from row names and is ours or inferred wherever it says so. It is not
-# Bungie's script (see the README beside the scripts). The bundle lists the phases in no order.
-# The mission's dialogue and music sequences, its cinematics and checkpoints are not written.
+# Bungie's script (see the README beside the scripts). The bundle lists the phases in no order. Of
+# the mission's dialogue, Variks's lines at the Oracles and the two closing lines are written; its
+# other dialogue, its music, its cinematics and checkpoints are not.
 #
 #   quest_safari_mission1.esp  phase_headlands            the headlands (the start, inferred)
 #   quest_safari_mission2.esp  phase_baby_ruins           the trough in the baby ruins
@@ -50,6 +51,11 @@ quest_safari_mission2 phase_baby_ruins
 quest_safari_mission3 phase_raid_bridge
 quest_safari_mission4 phase_raid_bridge_boss
 quest_safari_mission5 phase_raid_bridge_end
+
+sequence oracle_1_dialog
+sequence oracle_2_dialog
+sequence oracle_3_dialog
+sequence oracle_last_dialog
 sequence fallen_kill_dialog  # recorded sequences
 sequence mission_done_dialog  # recorded sequences
 
