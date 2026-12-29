@@ -688,7 +688,8 @@ void DrawVideoTab() {
         }
         Help("Builds the image from several frames. The game does not say how its objects move, "
              "only the camera's movement is followed: enemies, vehicles and your weapon can blur "
-             "or leave trails. When it cannot be used, FSR 1 or plain scaling is. Applies now.");
+             "or leave trails. When it cannot be used, FSR 1 or plain scaling is. Applies now; "
+             "if it finds no camera, restart the game.");
         if (fsr2_enable) {
             Help(fsr2.Status());
         }

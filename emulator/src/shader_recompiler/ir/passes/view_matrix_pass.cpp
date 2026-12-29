@@ -111,7 +111,7 @@ private:
 
 void FindViewMatrixPass(IR::Program& program) {
     Info& info = program.info;
-    info.view_matrix = {};
+    info.view_matrix = {.scanned = true};
     if (info.sw_stage != SwStage::Vertex) {
         return;
     }
@@ -142,6 +142,7 @@ void FindViewMatrixPass(IR::Program& program) {
     info.view_matrix = {
         .buffer = static_cast<s16>(rows[0]->buffer),
         .dword_offset = static_cast<u16>(rows[0]->dword_offset),
+        .scanned = true,
     };
 }
 
