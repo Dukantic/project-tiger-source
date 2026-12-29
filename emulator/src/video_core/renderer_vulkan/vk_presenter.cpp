@@ -800,7 +800,8 @@ Frame* Presenter::PrepareFrame(const Libraries::VideoOut::BufferAttributeGroup& 
         vk::Extent2D metalfx_size{};
         if (metalfx_enabled.load(std::memory_order_relaxed)) {
             const u32 percent = metalfx_output.load(std::memory_order_relaxed);
-            metalfx_size = {frame->width * percent / 100, frame->height * percent / 100};
+            metalfx_size.width = frame->width * percent / 100;
+            metalfx_size.height = frame->height * percent / 100;
             upscaled = metalfx_pass.Render(cmdbuf, game_image, format, image_size, metalfx_size);
         }
         d1_scaling.game_width = image_size.width;

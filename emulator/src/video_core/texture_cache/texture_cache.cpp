@@ -1237,15 +1237,15 @@ void TextureCache::D1NoteFirstUse(Image& image, const ImageDesc& desc) {
         const auto& viewport = regs.viewports[0];
         const auto covers = [&](u32 cb) {
             const u32 parts = (1u << vk::componentCount(info.pixel_format)) - 1;
-            const auto near = [](float a, float b) { return std::abs(a - b) <= 1.0f; };
+            const auto same = [](float a, float b) { return std::abs(a - b) <= 1.0f; };
             return regs.color_buffers[cb].Address() == info.guest_address &&
                    !regs.blend_control[cb].enable &&
                    (regs.color_target_mask.GetMask(cb) & parts) == parts && regs.num_indices <= 4 &&
                    scissor.top_left_x <= 0 && scissor.top_left_y <= 0 &&
                    scissor.bottom_right_x >= s32(image.info.size.width) &&
                    scissor.bottom_right_y >= s32(image.info.size.height) &&
-                   near(std::abs(viewport.xscale) * 2, image.info.size.width) &&
-                   near(std::abs(viewport.yscale) * 2, image.info.size.height) &&
+                   same(std::abs(viewport.xscale) * 2, image.info.size.width) &&
+                   same(std::abs(viewport.yscale) * 2, image.info.size.height) &&
                    image.info.resources.layers == 1 && image.info.resources.levels == 1;
         };
         use = Use::Target;
