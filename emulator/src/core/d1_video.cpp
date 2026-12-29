@@ -24,6 +24,7 @@
 
 #include "common/d1_play_stats.h"
 #include "common/d1_serials.h"
+#include "common/d1_switch.h"
 #include "common/elf_info.h"
 #include "common/logging/log.h"
 #include "common/memory_patcher.h"
@@ -81,7 +82,8 @@ constexpr int DefaultVSync = 1;
 constexpr int DefaultVSync = -1;
 #endif
 int vsync = DefaultVSync;
-int far_shadows = 1;
+constexpr int DefaultFarShadows = Common::D1AppleSilicon ? 1 : 0;
+int far_shadows = DefaultFarShadows;
 constexpr std::array<const char*, 4> FarShadowNames = {"Every object", "Normal", "Light",
                                                        "Lightest"};
 constexpr std::array<float, 4> FarShadowTexels = {0.0f, 12.0f, 32.0f, 64.0f};
@@ -1404,7 +1406,7 @@ void Install() {
             vsync = std::clamp(video.value("vsync", DefaultVSync), -1, 1);
             metalfx_on = video.value("metalfx", true);
             metalfx_output = std::clamp(video.value("metalfx_output", 100u), 50u, 100u);
-            far_shadows = std::clamp(video.value("far_shadows", 1), 0, 3);
+            far_shadows = std::clamp(video.value("far_shadows", DefaultFarShadows), 0, 3);
             mouse_direct = video.value("mouse_direct", false);
             compression = video.value("image_compression", false);
             if (video.contains("look_sensitivity")) {

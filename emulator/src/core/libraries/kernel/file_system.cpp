@@ -22,6 +22,7 @@
 
 #include "common/assert.h"
 #include "common/d1_play_stats.h"
+#include "common/d1_switch.h"
 #include "common/d1_trace.h"
 #include "common/error.h"
 #include "common/logging/log.h"
@@ -705,7 +706,7 @@ s64 PS4_SYSV_ABI sceKernelWrite(s32 fd, const void* buf, u64 nbytes) {
 
 static thread_local std::vector<u8> file_buf{};
 
-#ifndef _WIN32
+#if defined(__APPLE__) && defined(ARCH_ARM64)
 /// Reads a host file at an offset without moving its position. The stdio route costs a flush, a
 /// stat by path, three seeks and a buffer refill on every read.
 static s64 ReadFileAt(int host_fd, void* buf, u64 nbytes, s64 offset) {
@@ -2179,7 +2180,7 @@ s64 PS4_SYSV_ABI posix_preadv(s32 fd, const OrbisKernelIovec* iov, s32 iovcnt, s
 
     const auto d1_start = Common::D1PlayStats::g_enabled ? std::chrono::steady_clock::now()
                                                          : std::chrono::steady_clock::time_point{};
-#ifndef _WIN32
+#if defined(__APPLE__) && defined(ARCH_ARM64)
     // A file opened for reading only has no unwritten data in stdio's buffer to miss.
     auto* const host_file = file->GetHostFile();
     const int host_fd = host_file && host_file->IsOpen() &&
@@ -2208,7 +2209,7 @@ s64 PS4_SYSV_ABI posix_preadv(s32 fd, const OrbisKernelIovec* iov, s32 iovcnt, s
             *__Error() = POSIX_EFAULT;
             return -1;
         }
-#ifndef _WIN32
+#if defined(__APPLE__) && defined(ARCH_ARM64)
         const s64 bytes =
             host_fd >= 0 ? ReadFileAt(host_fd, iov[i].iov_base, iov[i].iov_len, offset + total_read)
                          : ReadFile(file, iov[i].iov_base, iov[i].iov_len);

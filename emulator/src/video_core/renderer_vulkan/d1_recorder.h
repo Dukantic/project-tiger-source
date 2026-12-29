@@ -17,6 +17,7 @@
 
 #pragma once
 
+#include "common/d1_switch.h"
 #include "common/d1_trace.h"
 
 #include <algorithm>
@@ -96,14 +97,12 @@ inline bool RingBatch() {
     return on;
 }
 
-/// D1_SYNC_SLEEP (default on, 0 = off): a producer that waits for the consumer sleeps after a short
-/// spin. It used to call yield() in a loop: with no other thread ready that returns at once, and
-/// the waiting thread kept a whole core, ~80% of the command processor's time in heavy scenes.
+/// D1_SYNC_SLEEP (default on for Apple Silicon): a producer that waits for the consumer sleeps
+/// after a short spin. It used to call yield() in a loop: with no other thread ready that returns
+/// at once, and the waiting thread kept a whole core, ~80% of the command processor's time in heavy
+/// scenes.
 inline bool SyncSleep() {
-    static const bool on = [] {
-        const char* v = std::getenv("D1_SYNC_SLEEP");
-        return !v || v[0] != '0';
-    }();
+    static const bool on = Common::D1Switch("D1_SYNC_SLEEP");
     return on;
 }
 
@@ -117,12 +116,15 @@ inline void CpuRelax() {
 #endif
 }
 
-/// D1_DRAW_HOLD=N (KiB, default 32, 0 = off): how much of the draws' commands waits before the
-/// recording thread is given it (Recorder::Batch).
+/// D1_DRAW_HOLD=N (KiB, default 32 on Apple Silicon, 0 = off elsewhere): how much of the draws'
+/// commands waits before the recording thread is given it (Recorder::Batch).
 inline std::uint64_t HoldBytes() {
     static const std::uint64_t n = [] {
         const char* v = std::getenv("D1_DRAW_HOLD");
-        return (v && v[0] >= '0' && v[0] <= '9' ? std::strtoull(v, nullptr, 10) : 32) << 10;
+        return (v && v[0] >= '0' && v[0] <= '9' ? std::strtoull(v, nullptr, 10)
+                : Common::D1AppleSilicon        ? 32
+                                                : 0)
+               << 10;
     }();
     return n;
 }
@@ -257,8 +259,12 @@ public:
         // wait for it to wake: the busy flag lets one thread at a time run commands. It is not
         // woken either: it would only spin until this is done. (If it runs commands now, it sees
         // these before it sleeps.)
-        last_published = head;
-        published.store(head, std::memory_order_seq_cst);
+        if (SyncSleep()) {
+            last_published = head;
+            published.store(head, std::memory_order_seq_cst);
+        } else {
+            PublishNow();
+        }
         std::uint32_t spins = 0;
         while (consumed.load(std::memory_order_acquire) < head) {
             if (TryDrain(head)) {
@@ -418,7 +424,7 @@ private:
             }
             if (TryDrain(until)) {
                 refused = 0;
-            } else if (++refused < 256) {
+            } else if (!SyncSleep() || ++refused < 256) {
                 CpuRelax();
             } else {
                 // The producer runs them itself (Sync): no use watching it from a second core.
@@ -441,7 +447,7 @@ private:
     alignas(64) std::atomic<std::uint64_t> published{0};
     alignas(64) std::atomic<std::uint64_t> consumed{0};
     alignas(64) std::atomic<bool> sleeping{false};
-    alignas(64) std::atomic<bool> busy{false}; ///< a thread is running commands
+    alignas(64) std::atomic<bool> busy{false};           ///< a thread is running commands
     alignas(64) std::atomic<bool> producer_waits{false}; ///< D1_SYNC_SLEEP
     std::atomic<std::uint32_t> wakes{0};
     std::atomic<bool> stop{false};
@@ -481,6 +487,10 @@ public:
     /// Destiny writes a few bytes between draws while textures load, and each write waited for
     /// every texture.
     void WaitFor(std::uint64_t addr, std::uint64_t size) {
+        if constexpr (!Common::D1AppleSilicon) {
+            Wait();
+            return;
+        }
         if (pending.load(std::memory_order_acquire) == 0) {
             return;
         }
@@ -518,7 +528,7 @@ private:
     UploadPool() {
         // (D1_UPLOAD_THREADS=N: four copy twice as much at once as the two there were)
         const char* v = std::getenv("D1_UPLOAD_THREADS");
-        const int count = v ? std::clamp(std::atoi(v), 1, 8) : 4;
+        const int count = v ? std::clamp(std::atoi(v), 1, 8) : Common::D1AppleSilicon ? 4 : 2;
         for (int i = 0; i < count; ++i) {
             workers.emplace_back([this] { Run(); });
         }

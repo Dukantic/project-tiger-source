@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: Copyright 2024-2026 shadPS4 Emulator Project
 // SPDX-License-Identifier: GPL-2.0-or-later
 
+#include "common/d1_switch.h"
 #include "common/d1_trace.h"
 #include "common/debug.h"
 #include "common/elf_info.h"
@@ -737,7 +738,14 @@ Frame* Presenter::PrepareFrame(const Libraries::VideoOut::BufferAttributeGroup& 
     };
 
     draw_scheduler.EndRendering();
-    D1Cmd{draw_scheduler}.Run([this, frame, pre_barrier, deferred](vk::CommandBuffer cmdbuf) {
+    const auto record = [this](auto&& commands) {
+        if constexpr (Common::D1AppleSilicon) {
+            D1Cmd{draw_scheduler}.Run(commands); // on the recording thread
+        } else {
+            commands(draw_scheduler.CommandBuffer());
+        }
+    };
+    record([this, frame, pre_barrier, deferred](vk::CommandBuffer cmdbuf) {
         if (deferred) {
             D1WaitPresented(frame);
         }
@@ -842,7 +850,7 @@ Frame* Presenter::PrepareFrame(const Libraries::VideoOut::BufferAttributeGroup& 
         }
         pp_pass.Render(cmdbuf, image_view, image_size, *frame, pp);
     };
-    D1Cmd{draw_scheduler}.Run(show);
+    record(show);
 
     DebugState.game_resolution = {image_size.width, image_size.height};
     DebugState.output_resolution = {frame->width, frame->height};

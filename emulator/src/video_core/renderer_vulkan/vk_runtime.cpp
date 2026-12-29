@@ -4,6 +4,7 @@
 #include "common/alignment.h"
 #include "common/d1_crash_note.h"
 #include "common/d1_play_stats.h"
+#include "common/d1_switch.h"
 #include "video_core/buffer_cache/buffer.h"
 #include "video_core/renderer_vulkan/liverpool_to_vk.h"
 #include "video_core/renderer_vulkan/vk_instance.h"
@@ -711,7 +712,7 @@ void Runtime::RefreshSubrect(VideoCore::Image& image, const VideoCore::ImageInfo
             c.copyImage(src, vk::ImageLayout::eTransferSrcOptimal, dst,
                         vk::ImageLayout::eTransferDstOptimal, copy);
         };
-        if (D1DeferTransfers()) {
+        if (Common::D1AppleSilicon && D1DeferTransfers()) {
             D1Cmd{scheduler}.Run(record);
         } else {
             record(scheduler.CommandBuffer());

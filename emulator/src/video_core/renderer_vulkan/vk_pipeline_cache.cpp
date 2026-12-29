@@ -6,6 +6,7 @@
 #include <ranges>
 
 #include "common/d1_live.h"
+#include "common/d1_switch.h"
 #include "common/d1_trace.h"
 #include "common/hash.h"
 #include "common/io_file.h"
@@ -810,10 +811,7 @@ bool PipelineCache::RefreshGraphicsKey() {
     // shader declare a target that is not bound, the others none: counting it made every switch
     // between them a new render pass over the same shadow map (~120 a frame), which a tile based
     // GPU pays with a load and a store of the whole map.
-    static const bool d1_trim_targets = [] {
-        const char* v = std::getenv("D1_TRIM_TARGETS");
-        return !v || v[0] != '0';
-    }();
+    static const bool d1_trim_targets = Common::D1Switch("D1_TRIM_TARGETS");
     while (d1_trim_targets && key.num_color_attachments > 0) {
         const u32 cb = key.num_color_attachments - 1;
         if (!skip_cb_binding && (key.mrt_mask & (1u << cb)) != 0 && regs.color_buffers[cb] &&

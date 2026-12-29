@@ -7,6 +7,7 @@
 #include <xxhash.h>
 
 #include "common/alignment.h"
+#include "common/d1_switch.h"
 #include "common/d1_trace.h"
 #include "core/debug_state.h"
 #include "core/memory/kernel.h"
@@ -102,12 +103,10 @@ BufferCache::BufferCache(const Vulkan::Instance& instance_, Vulkan::Scheduler& s
                        reqs.memoryTypeBits)
             .value();
 
-    // D1_DIRECT_ARENA=0 turns this off: on unified memory the CPU writes guest data straight into
-    // the arena instead of into a staging buffer the GPU then copies, which ended the render pass.
-    static const bool d1_direct = [] {
-        const char* v = std::getenv("D1_DIRECT_ARENA");
-        return !v || v[0] != '0';
-    }();
+    // D1_DIRECT_ARENA: on by default on Apple Silicon only (d1_switch.h): on unified memory the CPU
+    // writes guest data straight into the arena instead of into a staging buffer the GPU then
+    // copies, which ended the render pass.
+    static const bool d1_direct = Common::D1Switch("D1_DIRECT_ARENA");
     constexpr auto unified =
         vk::MemoryPropertyFlagBits::eDeviceLocal | vk::MemoryPropertyFlagBits::eHostVisible |
         vk::MemoryPropertyFlagBits::eHostCoherent | vk::MemoryPropertyFlagBits::eHostCached;
@@ -385,7 +384,7 @@ std::pair<const Buffer*, u64> BufferCache::ObtainBufferForImage(VAddr device_add
     // before the GPU has run this submit, and submits and the game-visible points wait for it.
     if (Vulkan::D1Rec::AsyncUpload() && size >= 64_KB) {
         // In pieces, so that a very large one is shared between the workers.
-        constexpr u64 Piece = 1_MB;
+        const u64 Piece = Common::D1AppleSilicon ? 1_MB : staging.size;
         const u64 seq = Vulkan::D1Undo::Instance().ExecSeq();
         for (u64 at = 0; at < staging.size; at += Piece) {
             const u64 part = std::min<u64>(Piece, staging.size - at);

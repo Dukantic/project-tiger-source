@@ -11,6 +11,7 @@
 #include "common/assert.h"
 #include "common/d1_lot3_stats.h"
 #include "common/d1_play_stats.h"
+#include "common/d1_switch.h"
 #include "common/d1_trace.h"
 #include "common/debug.h"
 #include "common/div_ceil.h"
@@ -714,14 +715,12 @@ static bool D1LutInPlace() {
     return enabled;
 }
 
-// D1_LUT_READY=0 turns this off. The layers the colour-grading array has yet to grow into are made
-// ready to be drawn to at once, when it is created. Done one by one, each was a barrier between two
-// of its 32 draws, which are independent: the GPU finished each before it started the next.
+// D1_LUT_READY: on by default on Apple Silicon only (d1_switch.h). The layers the colour-grading
+// array has yet to grow into are made ready to be drawn to at once, when it is created. Done one by
+// one, each was a barrier between two of its 32 draws, which are independent: the GPU finished each
+// before it started the next.
 static bool D1LutReady() {
-    static const bool enabled = [] {
-        const char* v = std::getenv("D1_LUT_READY");
-        return !v || v[0] != '0';
-    }();
+    static const bool enabled = Common::D1Switch("D1_LUT_READY");
     return enabled;
 }
 
@@ -1451,10 +1450,7 @@ static void D1NoteUploaded(const Image& image, u32 dirty) {
 }
 
 bool TextureCache::D1UploadEarly(Image& image, std::span<vk::BufferImageCopy> copies) {
-    static const bool enabled = [] {
-        const char* v = std::getenv("D1_UPLOAD_EARLY");
-        return !v || v[0] != '0';
-    }();
+    static const bool enabled = Common::D1Switch("D1_UPLOAD_EARLY");
     const auto& info = image.info;
     auto& backing = *image.backing;
     if (!enabled || info.props.is_depth || info.num_samples != 1 ||

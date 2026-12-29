@@ -9,6 +9,7 @@
 #include <vector>
 #include "common/alignment.h"
 #include "common/assert.h"
+#include "common/d1_switch.h"
 #include "common/d1_trace.h"
 #include "common/types.h"
 #include "video_core/renderer_vulkan/liverpool_to_vk.h"
@@ -94,11 +95,11 @@ static vk::FormatFeatureFlags2 FormatFeatureFlags(const vk::ImageUsageFlags usag
     return feature_flags;
 }
 
-// D1_IMAGE_POOL=0 turns this off. Destiny draws its small targets (the colour-grading slices, the
-// bloom and shadow masks) one after another in the same memory, so each took the place of the one
-// before and was created again every frame: about five images, each a call into the driver for its
-// memory. A small image nothing uses any more is kept, and given to the next one made just like it.
-// (Its contents are undefined then, as those of a new one are.)
+// D1_IMAGE_POOL: on by default on Apple Silicon only (d1_switch.h). Destiny draws its small targets
+// (the colour-grading slices, the bloom and shadow masks) one after another in the same memory, so
+// each took the place of the one before and was created again every frame: about five images, each
+// a call into the driver for its memory. A small image nothing uses any more is kept, and given to
+// the next one made just like it. (Its contents are undefined then, as those of a new one are.)
 namespace {
 struct Spare {
     VmaAllocator allocator;
@@ -111,10 +112,7 @@ constexpr size_t MaxSpares = 24;
 constexpr vk::DeviceSize MaxSpareSize = 2_MB;
 std::mutex spares_mutex;
 std::vector<Spare> spares; ///< oldest first
-bool spares_closed = [] {
-    const char* v = std::getenv("D1_IMAGE_POOL");
-    return v && v[0] == '0';
-}();
+bool spares_closed = !Common::D1Switch("D1_IMAGE_POOL");
 } // namespace
 
 void UniqueImage::D1ClosePool() {

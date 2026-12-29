@@ -9,6 +9,7 @@
 #include <cstdlib>
 #include <string>
 #include <fmt/format.h>
+#include "common/d1_switch.h"
 #include "common/logging/log.h"
 #include "common/types.h"
 
@@ -207,5 +208,5 @@ inline void NotePassEnd(const void* caller, u64 draws) {
 namespace Common {
 /// The settings panel's far shadows: an object smaller than this many texels of a far shadow layer
 /// is not drawn into it (D1_SHADOW_MIN_TEXELS, when set, wins).
-inline std::atomic<float> d1_shadow_min_texels{12.0f};
+inline std::atomic<float> d1_shadow_min_texels{D1AppleSilicon ? 12.0f : 0.0f};
 } // namespace Common

@@ -14,6 +14,7 @@
 #include <thread>
 #include <queue>
 
+#include "common/d1_switch.h"
 #include "common/interval_set.h"
 #include "common/unique_function.h"
 #include "video_core/amdgpu/regs_color.h"
@@ -70,10 +71,7 @@ inline bool D1SamePass(const RenderState& open, const RenderState& next) {
     if (open == next) {
         return true;
     }
-    static const bool enabled = [] {
-        const char* v = std::getenv("D1_CLEAR_STAY");
-        return !v || v[0] != '0';
-    }();
+    static const bool enabled = Common::D1Switch("D1_CLEAR_STAY");
     if (!enabled) {
         return false;
     }
@@ -663,7 +661,7 @@ public:
     std::unique_ptr<D1GpuTime> d1_gpu_time; ///< D1_GPU_TIME: the rasterizer's scheduler only
     u64 d1_pass_shader = 0;                 ///< D1_GPU_TIME: the pass's first pixel shader
     void D1TimeDispatch(u64 shader);
-    u64 d1_pass_draws = 0; ///< D1_FRAME_TRACE: draws in the current render pass
+    u64 d1_pass_draws = 0;   ///< D1_FRAME_TRACE: draws in the current render pass
     u64 d1_state_serial = 0; ///< D1_DRAW_REPEAT: counts the changes of render_state
     u64 d1_pass_serial = 0;  ///< D1_DRAW_REPEAT: counts the render passes begun
     /// The render pass being recorded, 0 outside of one.

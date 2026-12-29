@@ -13,6 +13,7 @@
 #include "common/assert.h"
 #include "common/d1_live.h"
 #include "common/d1_lot3_stats.h"
+#include "common/d1_switch.h"
 #include "common/d1_trace.h"
 #include "common/debug.h"
 #include "common/polyfill_thread.h"
@@ -497,11 +498,13 @@ void Liverpool::D1StartExec() {
     d1_pending_regs.reserve(1024);
     auto exec = std::make_unique<Vulkan::D1Rec::Recorder>();
     // D1_DRAW_HOLD: with no draw left here, the recording thread is given what was held back.
-    exec->OnDrained([this] {
-        if (rasterizer) {
-            rasterizer->D1PublishHeld();
-        }
-    });
+    if (Vulkan::D1Rec::HoldBytes() != 0) {
+        exec->OnDrained([this] {
+            if (rasterizer) {
+                rasterizer->D1PublishHeld();
+            }
+        });
+    }
     std::atomic<bool> started{false};
     exec->Start([this, &started] {
         Common::SetCurrentThreadName("shadPS4:GpuExecutor");
@@ -517,9 +520,8 @@ void Liverpool::D1StartExec() {
         std::this_thread::yield();
     }
     d1_exec = std::move(exec);
-    // D1_SHADOW_AHEAD=0 turns this off
-    if (const char* v = std::getenv("D1_SHADOW_AHEAD");
-        (!v || v[0] != '0') && !Vulkan::D1Undo::Enabled()) {
+    // D1_SHADOW_AHEAD: on by default on Apple Silicon only (d1_switch.h)
+    if (Common::D1Switch("D1_SHADOW_AHEAD") && !Vulkan::D1Undo::Enabled()) {
         d1_writes = std::make_unique<D1PendingWrites>();
     }
     LOG_INFO(Render, "D1_GPU_SPLIT: draws run on a second thread, the decoder runs ahead");
@@ -1743,10 +1745,7 @@ Liverpool::Task Liverpool::ProcessGraphics(std::span<const u32> dcb) {
                             // D1_EOP_IRQ_DEFER=0: only a label without an interrupt. The handlers
                             // of this interrupt only wake the game's event queues; the one that
                             // presents, which waits for the recording thread, is the flip's.
-                            static const bool d1_irq_defer = [] {
-                                const char* v = std::getenv("D1_EOP_IRQ_DEFER");
-                                return !v || v[0] != '0';
-                            }();
+                            static const bool d1_irq_defer = Common::D1Switch("D1_EOP_IRQ_DEFER");
                             if ((d1_irq_defer || packet.int_sel.Value() == InterruptSelect::None) &&
                                 rasterizer->D1AfterRecorded(signal)) {
                                 return;
@@ -1914,7 +1913,8 @@ Liverpool::Task Liverpool::ProcessGraphics(std::span<const u32> dcb) {
                 // then went round them until the picture was shown, up to a third of its time. A
                 // queue that can go on does so in one turn: after a few, sleep between turns (live
                 // switch label_sleep).
-                const bool d1_label = vo_port->IsVoLabel(wait_addr) &&
+                static const bool d1_label_sleep = Common::D1Switch("D1_LABEL_SLEEP");
+                const bool d1_label = d1_label_sleep && vo_port->IsVoLabel(wait_addr) &&
                                       !Common::D1Live::IsOff(Common::D1Live::LabelSleep);
                 for (u32 turns = 0; !wait_reg_mem->Test(regs.reg_array); ++turns) {
                     if (d1_label && turns >= 16) {

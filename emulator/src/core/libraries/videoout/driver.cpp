@@ -8,6 +8,7 @@
 
 #include "common/assert.h"
 #include "common/d1_live.h"
+#include "common/d1_switch.h"
 #include "common/d1_trace.h"
 #include "common/debug.h"
 #include "common/thread.h"
@@ -414,6 +415,7 @@ void VideoOutDriver::PresentThread(std::stop_token token) {
     // D1: with immediate flips this loop looked for a frame every millisecond, 1,000 wake-ups a
     // second for 60 frames. It now sleeps until a frame comes or something is due (live switch
     // present_sleep). The timer is left alone meanwhile.
+    static const bool present_sleep = Common::D1Switch("D1_PRESENT_SLEEP");
     bool slept = false;
     while (!token.stop_requested()) {
         const bool timed = !slept;
@@ -482,7 +484,7 @@ void VideoOutDriver::PresentThread(std::stop_token token) {
                         next_present, left + std::max(present_mean, cap_period) * spacing / 100);
                 }
             }
-            slept = !Common::D1Live::IsOff(Common::D1Live::PresentSleep);
+            slept = present_sleep && !Common::D1Live::IsOff(Common::D1Live::PresentSleep);
             if (now < next_vblank) {
                 end_turn();
                 if (slept) {
@@ -501,7 +503,8 @@ void VideoOutDriver::PresentThread(std::stop_token token) {
             // The last frame is shown again (for the panels drawn over it) only once the game has
             // really stopped giving frames. Doing it for every late frame kept the game late: with
             // VSync each repeat takes a refresh of its own, and 60 frames a second became 17.
-            if (!flipped_since_vblank && now - last_shown >= std::chrono::milliseconds(100)) {
+            if (!flipped_since_vblank &&
+                (!present_sleep || now - last_shown >= std::chrono::milliseconds(100))) {
                 last_shown = now;
                 if (!main_port.is_open) {
                     DrawBlankFrame();

@@ -22,6 +22,7 @@
 
 #include "common/d1_live.h"
 #include "common/d1_play_stats.h"
+#include "common/d1_switch.h"
 #include "common/d1_trace.h"
 #include "common/debug.h"
 #include "core/debug_state.h"
@@ -751,7 +752,7 @@ Rasterizer::Rasterizer(const Instance& instance_, Scheduler& scheduler_, Runtime
     memory->SetRasterizer(this);
     if (D1DrawPerf::TexMemoEnabled()) {
         d1_target_memo = std::make_unique<std::remove_reference_t<decltype(*d1_target_memo)>>();
-        if (const char* v = std::getenv("D1_TEX_LOOKUP_MEMO"); !v || v[0] != '0') {
+        if (Common::D1Switch("D1_TEX_LOOKUP_MEMO")) {
             d1_texture_memo =
                 std::make_unique<std::remove_reference_t<decltype(*d1_texture_memo)>>();
         }
@@ -831,7 +832,8 @@ VideoCore::ImageId Rasterizer::D1FindImage(D1DrawPerf::GenerationMemo<Key, D1Fou
     }
     D1DrawPerf::Count(is_target ? Counter::TargetMemoLookups : Counter::TexMemoLookups);
     const u64 gen = texture_cache.D1Generation();
-    const bool by_address = !Common::D1Live::IsOff(Common::D1Live::MemoByAddress);
+    static const bool address_memo = Common::D1Switch("D1_MEMO_BY_ADDRESS");
+    const bool by_address = address_memo && !Common::D1Live::IsOff(Common::D1Live::MemoByAddress);
     bool unchanged = false;
     const D1Found* found = memo->FindIf(key, [&](const D1Found& f, u64 stored) {
         unchanged = stored == gen;
@@ -1239,15 +1241,13 @@ bool Rasterizer::D1DepthShared(const VideoCore::Image& image) const {
            image.info.props.is_depth && image.backing->subresource_states.empty();
 }
 
-// D1_SAMPLE_AHEAD=0 turns this off. The game draws a small target, opens the next pass (each shadow
-// cascade does) and only then binds that target as a texture. The transition it needs ends the pass
-// that just began, and a tile based GPU stores and loads all its targets for it. A target seen used
-// that way is made readable before the next pass opens, where a barrier costs nothing.
+// D1_SAMPLE_AHEAD: on by default on Apple Silicon only (d1_switch.h). The game draws a small
+// target, opens the next pass (each shadow cascade does) and only then binds that target as a
+// texture. The transition it needs ends the pass that just began, and a tile based GPU stores and
+// loads all its targets for it. A target seen used that way is made readable before the next pass
+// opens, where a barrier costs nothing.
 static bool D1SampleAheadEnabled() {
-    static const bool enabled = [] {
-        const char* v = std::getenv("D1_SAMPLE_AHEAD");
-        return !v || v[0] != '0';
-    }();
+    static const bool enabled = Common::D1Switch("D1_SAMPLE_AHEAD");
     return enabled;
 }
 
@@ -1376,20 +1376,18 @@ static void NoteEmulatedPrimitive(const AmdGpu::Regs& regs, bool is_indexed, boo
     since = now;
 }
 
-// D1_DRAW_REPEAT=0 turns this off. A shadow map is thousands of draws in a row that differ only in
-// their user data (which object, which mesh) and indices, yet each looked up its pipeline, targets,
-// layouts and dynamic state again. When no other register changed since the last draw
-// (Liverpool::D1StateEpoch), its render pass is still open and the texture cache is unchanged, all
-// of that is as before: only the vertex program's data, the vertex and the index buffers are bound.
-// Kept to draws with a vertex program (reading the same images) and at most a fragment program,
-// whose textures may change as long as none is one of the targets; one in 128 goes the whole way
-// and is compared (D1_DRAW_REPEAT_CHECK=1: all). D1_DRAW_REPEAT_COLOR=0: only depth-only draws.
+// D1_DRAW_REPEAT: on by default on Apple Silicon only (d1_switch.h). A shadow map is thousands of
+// draws in a row that differ only in their user data (which object, which mesh) and indices, yet
+// each looked up its pipeline, targets, layouts and dynamic state again. When no other register
+// changed since the last draw (Liverpool::D1StateEpoch), its render pass is still open and the
+// texture cache is unchanged, all of that is as before: only the vertex program's data, the vertex
+// and the index buffers are bound. Kept to draws with a vertex program (reading the same images)
+// and at most a fragment program, whose textures may change as long as none is one of the targets;
+// one in 128 goes the whole way and is compared (D1_DRAW_REPEAT_CHECK=1: all).
+// D1_DRAW_REPEAT_COLOR=0: only depth-only draws.
 void Rasterizer::D1RememberDraw(const GraphicsPipeline* pipeline, const RenderState& state,
                                 bool is_indexed) {
-    static const bool enabled = [] {
-        const char* v = std::getenv("D1_DRAW_REPEAT");
-        return !v || v[0] != '0';
-    }();
+    static const bool enabled = Common::D1Switch("D1_DRAW_REPEAT");
     auto& last = d1_repeat;
     last.valid = false;
     // (FSR 2 looks at each draw)
@@ -1402,10 +1400,7 @@ void Rasterizer::D1RememberDraw(const GraphicsPipeline* pipeline, const RenderSt
     last.epoch = liverpool->D1StateEpoch();
     last.pass = scheduler.D1Pass();
     const u32 refused = [&]() -> u32 {
-        static const bool color = [] {
-            const char* v = std::getenv("D1_DRAW_REPEAT_COLOR");
-            return !v || v[0] != '0';
-        }();
+        static const bool color = Common::D1Switch("D1_DRAW_REPEAT_COLOR");
         if (state.num_color_attachments != 0 && (!color || Scratch().attachment_feedback_loop)) {
             return 1;
         }
@@ -1637,15 +1632,12 @@ bool Rasterizer::D1DrawRepeat(bool is_indexed, u32 index_offset) {
     return true;
 }
 
-// D1_SKIP_EMPTY=0 turns this off. Destiny makes about eight draws a frame with no colour target and
-// neither depth nor stencil enabled. Nothing they shade is kept, yet each ended the open render
-// pass and ran one of its own. Such a draw is left out unless a shader writes memory or its samples
-// are being counted.
+// D1_SKIP_EMPTY: on by default on Apple Silicon only (d1_switch.h). Destiny makes about eight draws
+// a frame with no colour target and neither depth nor stencil enabled. Nothing they shade is kept,
+// yet each ended the open render pass and ran one of its own. Such a draw is left out unless a
+// shader writes memory or its samples are being counted.
 bool Rasterizer::D1SkipEmpty(const GraphicsPipeline& pipeline) {
-    static const bool enabled = [] {
-        const char* v = std::getenv("D1_SKIP_EMPTY");
-        return !v || v[0] != '0';
-    }();
+    static const bool enabled = Common::D1Switch("D1_SKIP_EMPTY");
     if (pipeline.GetGraphicsKey().num_color_attachments != 0 || Scratch().db_desc.image_id ||
         !enabled || pipeline_cache.KeptTarget() || (occlusion && occlusion->armed)) {
         return false;
@@ -1706,8 +1698,8 @@ void Rasterizer::D1NoteSmallDraw(const GraphicsPipeline& pipeline) {
              scheduler.D1Pass() != 0 ? scheduler.d1_pass_draws : 0);
 }
 
-// D1_NATIVE_PASSES=0 turns this off (see d1_native_pass.h). Only a draw that replaces its whole
-// targets, plain colour ones, and reads something else.
+// D1_NATIVE_PASSES: on by default on Apple Silicon only (d1_switch.h) (see d1_native_pass.h). Only
+// a draw that replaces its whole targets, plain colour ones, and reads something else.
 bool Rasterizer::D1DrawNative(const GraphicsPipeline& pipeline) {
     d1_native_check = nullptr;
     const auto& regs = liverpool->RenderRegs();
@@ -1870,7 +1862,7 @@ void Rasterizer::Draw(bool is_indexed, u32 index_offset, const D1AheadDraw* d1_a
     FlushPeriodically();
     // D1: mostly memory to free. Once in 32 draws is enough (and every submission does it): it
     // asked the driver for the GPU's progress before each draw.
-    if (++d1_pending_turn % 32 == 0) {
+    if (!Common::D1AppleSilicon || ++d1_pending_turn % 32 == 0) {
         scheduler.PopPendingOperations();
     }
 
@@ -3645,14 +3637,12 @@ RenderState Rasterizer::BeginRendering(const GraphicsPipeline* pipeline) {
                                     ? vk::ImageLayout::eDepthReadOnlyStencilAttachmentOptimal
                                 : has_stencil ? vk::ImageLayout::eDepthStencilReadOnlyOptimal
                                               : vk::ImageLayout::eDepthReadOnlyOptimal;
-        // D1_DEPTH_STAY=0 turns this off. A draw that only tests depth can use the layout the depth
-        // is written in: going to a read-only one and back ends the render pass twice, and each
-        // time the GPU stores and loads every target. (Not when this draw also samples it, or opens
-        // a pass anyway: the read-only layout is then the one later draws can sample it in.)
-        static const bool depth_stay = [] {
-            const char* v = std::getenv("D1_DEPTH_STAY");
-            return !v || v[0] != '0';
-        }();
+        // D1_DEPTH_STAY: on by default on Apple Silicon only (d1_switch.h). A draw that only tests
+        // depth can use the layout the depth is written in: going to a read-only one and back ends
+        // the render pass twice, and each time the GPU stores and loads every target. (Not when
+        // this draw also samples it, or opens a pass anyway: the read-only layout is then the one
+        // later draws can sample it in.)
+        static const bool depth_stay = Common::D1Switch("D1_DEPTH_STAY");
         const auto written_layout = has_stencil ? vk::ImageLayout::eDepthStencilAttachmentOptimal
                                                 : vk::ImageLayout::eDepthAttachmentOptimal;
         const auto& open = scheduler.GetRenderState();
@@ -3796,17 +3786,15 @@ static u8* D1UnprotectedAt(VAddr address) {
     return page && *page ? *page + (address & (Core::GUEST_PAGE_SIZE - 1)) : nullptr;
 }
 
-// D1_COPY_UNPROTECTED=0 turns this off. Destiny copies ~5 MB of its own buffers a frame. The caches
-// had protected most of those pages, so the copy faulted on each, and each fault then waited for
-// the process' memory map, which other threads change all the time: 7 GB/s where this memory does
+// D1_COPY_UNPROTECTED: on by default on Apple Silicon only (d1_switch.h). Destiny copies ~5 MB of
+// its own buffers a frame. The caches had protected most of those pages, so the copy faulted on
+// each, and each fault then waited for the process' memory map, which other threads change all the
+// time: 7 GB/s where this memory does
 // 40. The buffer cache is now told of the whole write first, and the bytes go through the second
 // mapping. Not where an image lies: a fault only touches the images that are tracked, telling the
 // texture cache of the range would mark them all, also those the GPU drew.
 void Rasterizer::D1CopyGuestMemory(VAddr dst, VAddr src, u32 num_bytes) {
-    static const bool enabled = [] {
-        const char* v = std::getenv("D1_COPY_UNPROTECTED");
-        return !v || v[0] != '0';
-    }();
+    static const bool enabled = Common::D1Switch("D1_COPY_UNPROTECTED");
     D1Trace::SlowScope d1_trace{"dma_copy", true};
     const auto start = std::chrono::steady_clock::now();
     const bool overlaps = dst < src + num_bytes && src < dst + num_bytes;

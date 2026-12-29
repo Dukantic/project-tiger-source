@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: Copyright 2024 shadPS4 Emulator Project
 // SPDX-License-Identifier: GPL-2.0-or-later
 
+#include "common/d1_switch.h"
 #include "video_core/renderer_vulkan/vk_instance.h"
 #include "video_core/renderer_vulkan/vk_runtime.h"
 #include "video_core/renderer_vulkan/vk_scheduler.h"
@@ -278,7 +279,7 @@ std::pair<const Buffer*, u64> TileManager::DetileImage(const VideoCore::Buffer* 
     const auto detile = D1PrepareDetile(in_buffer, in_offset, info);
     scheduler.EndRendering();
     runtime.FlushBarriers();
-    if (Vulkan::D1DeferTransfers()) {
+    if (Common::D1AppleSilicon && Vulkan::D1DeferTransfers()) {
         Vulkan::D1Cmd{scheduler}.Run(detile.record);
     } else {
         detile.record(scheduler.CommandBuffer());

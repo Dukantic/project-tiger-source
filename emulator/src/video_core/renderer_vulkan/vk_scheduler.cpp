@@ -12,6 +12,7 @@
 #include "common/assert.h"
 #include "common/d1_live.h"
 #include "common/d1_play_stats.h"
+#include "common/d1_switch.h"
 #include "common/d1_trace.h"
 #include "common/debug.h"
 #include "common/logging/log.h"
@@ -508,16 +509,16 @@ void Scheduler::SubmitExecution(SubmitInfo& info) {
     PopPendingOperations();
 }
 
-// D1_SUBMIT_DEFER=0 turns this off (it needs the recording thread and D1_LABEL_DEFER). The thread
-// that prepares the draws waited at every submission until the recording thread had caught up, 9%
-// of its time in a busy scene and always at the end of a frame. The recording thread now ends the
-// command buffers and submits them itself when it gets there; the next frame starts at once.
+// D1_SUBMIT_DEFER: on by default on Apple Silicon only (d1_switch.h) (it needs the recording thread
+// and D1_LABEL_DEFER). The thread that prepares the draws waited at every submission until the
+// recording thread had caught up, 9% of its time in a busy scene and always at the end of a frame.
+// The recording thread now ends the command buffers and submits them itself when it gets there; the
+// next frame starts at once.
 bool Scheduler::D1DefersSubmits() const {
     static const bool enabled = [] {
-        const char* v = std::getenv("D1_SUBMIT_DEFER");
         const char* labels = std::getenv("D1_LABEL_DEFER");
-        return !(v && v[0] == '0') && labels && labels[0] == '1' && D1Rec::DeferCopies() &&
-               !D1Fault::Enabled();
+        return Common::D1Switch("D1_SUBMIT_DEFER") && labels && labels[0] == '1' &&
+               D1Rec::DeferCopies() && !D1Fault::Enabled();
     }();
 #if TRACY_GPU_ENABLED
     return false;

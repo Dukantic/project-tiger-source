@@ -18,7 +18,8 @@
 //   D1_HITCH_HALT=1  the same detour, logging only (the game still halts).
 //   D1_AUDIO_FILTERS default on for Apple Silicon, off elsewhere: the four sound filters in
 //                    d1_audio_filters.h run natively, with the same bits out. 0/1 to choose.
-//   D1_JOB_FENCES=0  keeps the redundant fences of the job queue (see JobPopFences).
+//   D1_JOB_FENCES    default on for Apple Silicon, off elsewhere: removes the redundant fences of
+//                    the job queue (see JobPopFences). 0/1 to choose.
 //   D1_SPARROW_NULL_GUARD=0  default on for 56578: at 0x7423DF (`mov byte [r13+0xc],1`) in the
 //                            Sparrow summon path, component lookup 0x3090d0 can return r13 = 0;
 //                            when null, redirect r13 to a scratch sink instead of faulting (r13 is
@@ -125,6 +126,7 @@
 #include <fmt/format.h>
 #include "common/arch.h"
 #include "common/d1_serials.h"
+#include "common/d1_switch.h"
 #include "common/logging/log.h"
 #include "common/memory_patcher.h"
 #include "core/cpu_patches.h"
@@ -889,8 +891,7 @@ void Install() {
                            "eboot+0x20f34f skip the store");
         }
     }
-    const char* jf = std::getenv("D1_JOB_FENCES");
-    if (jf == nullptr || std::strcmp(jf, "0") != 0) {
+    if (Common::D1Switch("D1_JOB_FENCES")) {
         auto* code = reinterpret_cast<u8*>(MemoryPatcher::g_eboot_address);
         if (std::memcmp(code + JobPop, JobPopStart.data(), JobPopStart.size()) != 0 ||
             !std::ranges::all_of(JobPopFences, [&](u64 at) {

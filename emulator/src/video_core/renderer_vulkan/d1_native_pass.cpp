@@ -6,6 +6,7 @@
 #include <mutex>
 #include <unordered_map>
 
+#include "common/d1_switch.h"
 #include "common/logging/log.h"
 #include "video_core/host_shaders/d1_native_check_comp.h"
 #include "video_core/renderer_vulkan/d1_async_pipelines.h"
@@ -49,10 +50,7 @@ constexpr u32 NumGroups(u32 size) {
 } // namespace
 
 bool D1NativePass::Enabled() {
-    static const bool enabled = [] {
-        const char* v = std::getenv("D1_NATIVE_PASSES");
-        return !v || v[0] != '0';
-    }();
+    static const bool enabled = Common::D1Switch("D1_NATIVE_PASSES");
     return enabled;
 }
 
