@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Copyright 2026 Destiny 1 Preservation Project
 // SPDX-License-Identifier: GPL-2.0-or-later
 //
-// The Coming War (mission_darksnow): the party's ship flies in at the airfield. A replay on the content export (D1_BUNDLES_DIR; skipped
+// The Coming War (mission_darksnow): the party's ship flies in at the airfield, and the base's two lures float ahead of the party and flee. A replay on the content export (D1_BUNDLES_DIR; skipped
 // without it) in which the test reports the triggers itself. Offline: says nothing about what the game shows.
 import assert from "node:assert/strict";
 import { dirname, join, resolve } from "node:path";
@@ -76,5 +76,39 @@ describe("The Coming War's ship (replay)", { skip }, () => {
     const film = seen.find((s) => s.name === FILM).at;
     assert.deepEqual(seen.filter((s) => s.kind === "lifetime" && s.at >= FLY_IN && s.at < EXFIL), []);
     assert.ok(seen.some((s) => s.name === "activity_complete" && s.at <= film));
+  });
+});
+
+describe("The Coming War's lures (replay)", { skip }, () => {
+  const LURES = "specops_base_lures";
+  // Somebody is in the first one's volume from 20 s on, in the second one's from 40 s on; `count` 0 is a volume told empty.
+  const play = (count) => replay(2, 60, [
+    [20, "player_monitor", `${LURES}.pm_lure_first`, { count }],
+    [40, "player_monitor", `${LURES}.pm_lure_second`, { count }],
+  ], ["ready"]);
+  const of = (seen, name) => seen.filter((s) => s.kind === "object" && s.name === `${LURES}.${name}`);
+
+  it("each stands at its place from the start and flees as somebody comes near it, then goes", async () => {
+    const seen = await play(1);
+    for (const [name, near] of [["o_lure_first", 20], ["o_lure_second", 40]]) {
+      const changes = of(seen, name);
+      assert.ok(changes.length > 0 && changes[0].at < 5, `${name} is there as the party enters`);
+      const before = changes.filter((c) => c.at < near).at(-1).state;
+      assert.equal(before.device?.position, 0, `${name} waits`);
+      const away = changes.find((c) => c.state.device?.position === 1);
+      assert.ok(away && away.at >= near && away.at < near + 2, `${name} flees at ${away?.at}`);
+      const last = changes.at(-1);
+      assert.equal(last.state.present, false, `${name} is taken away`);
+      assert.ok(last.at > away.at);
+    }
+  });
+
+  it("both stay while nobody is near", async () => {
+    const seen = await play(0);
+    for (const name of ["o_lure_first", "o_lure_second"]) {
+      const changes = of(seen, name);
+      assert.ok(changes.length > 0);
+      assert.ok(changes.every((c) => c.at < 5), `${name} does not move`);
+    }
   });
 });

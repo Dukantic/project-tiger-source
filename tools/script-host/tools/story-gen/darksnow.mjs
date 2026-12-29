@@ -33,6 +33,46 @@ def leave():
     ci_159_sep_entry.stop()
 `;
 
+// The base's two lures, a prefab of the bundle: each floats at its place and flees as somebody comes near.
+const LURES_CLASS = `# SPDX-FileCopyrightText: Copyright 2026 Destiny 1 Preservation Project
+# SPDX-License-Identifier: GPL-2.0-or-later
+#
+# es\\${W}\\${W}_lures.esu
+#
+# The base's lures (rows <prefab>.o_lure_first and o_lure_second): the small lights that float ahead
+# of the party and flee as it comes near. Recorded: the first at device position 0, then 1; the
+# second at 0 (that recording does not show it leave). From content: each lure has a player monitor
+# and a volume of its own name; that the monitor is what sends it off is inferred. Ours: both stand
+# as the party enters the base, the second goes to 1 as the first does, and a lure is taken away
+# 3.5 s after it leaves, the time King's Fall takes its lures away after. The strobes of the same prefab are not written.
+# Our name for the class.
+
+object o_lure_first
+object o_lure_second
+trigger_volume tv_lure_first
+trigger_volume tv_lure_second
+player_monitor pm_lure_first bind(tv_lure_first)
+player_monitor pm_lure_second bind(tv_lure_second)
+
+def stand():
+    for lure in [o_lure_first, o_lure_second]:
+        lure.create()
+        lure.set_device_position(0)
+
+def flee(lure):
+    lure.set_device_position(1)
+    sleep(3.5)
+    lure.delete_object()
+
+def first():
+    sleep_until(pm_lure_first.test_any_inside())
+    flee(o_lure_first)
+
+def second():
+    sleep_until(pm_lure_second.test_any_inside())
+    flee(o_lure_second)
+`;
+
 export const spec = {
   world: W,
   phaseBundle: PHASES,
@@ -40,7 +80,7 @@ export const spec = {
   start: ["stronghold", "intro_cine_stronghold_phase"],
   pad: 30,
   binds: { 3: [["reveal_trigger", "reveal_volume"]], 5: [["ship_fly_in_trigger", "ship_fly_in_volume"]] },
-  extraClasses: [[`${W}_cutscene`, CUTSCENE_CLASS(W)], [`${W}_hovering_ship`, SHIP_CLASS]],
+  extraClasses: [[`${W}_cutscene`, CUTSCENE_CLASS(W)], [`${W}_hovering_ship`, SHIP_CLASS], [`${W}_lures`, LURES_CLASS]],
   encountersComment: `The encounters are the mission's own bundles; none has a name found, so each is a file named for its group id. Which phase and objective a squad belongs to is ours; that one run of the live capture serves it, and in which order, is capture (see the README). The dialogue and music bundle (0x1702136e) is not written.`,
   rootComment: `The Coming War (world ${W}; activity 235 and the activities that name the same world). The root starts nothing of its own: it declares the seven phase rows of its bundle (0xc07cc82c; no name was found for it, so the bundle is named by its group id) in the order they are played, and each phase is the mission file beside it. Authored for this project from the rows of the content export; the start slice, the objective order and the slice sequence come from one run of the live capture (Xbox 360, build 51539) of this same world (provenance label capture); the place of the outro phase (outro_cine_airfield_phase) is inferred; the flow inside a phase is read from row names and is ours or inferred wherever it says so. It is not Bungie's script (see the README beside the scripts). The bundle lists the phases in no order. The mission's dialogue and music sequences, its other cinematics and checkpoints are not written.`,
   regionsComment: `The regions are the slice sets' own (FNV-1 of the names equals the region hashes: airfield is slice sets 0 and 1, which share one hash, base slice set 8, and stronghold slice sets 24 and 25, which share another). One run of the live capture (Xbox 360, build 51539; label capture) shows the party start in slice 25 (the activity table's start) and move 25, 24, 8, 0 and then, once the activity is complete, 1. A phase's region here is the slice its first objective is served in: the opening cinematic plays in slice 25 before the first objective, the first two objectives are served in 24 and 25, the reveal and the way to the airfield are served in 8, and the exfil in 0. The capture is of one run: it gives the order and the slices, not timings, and no timing is taken from it.`,
@@ -188,7 +228,8 @@ ${lane(e, "lane_buzzby", [["trig", "buzzby_trigger"], 1.5, ["prop", "buzzby_obje
     {
       bundle: BASE,
       id: 0x0e747941,
-      header: `The base: the bundle 0x0e747941 (slice set 8; no name found for it). Written: the squads one run of the live capture shows change after the party enters slice 8, in the order that run shows them: the visage squad and the four psion squads with the knight (visage_squad, init_psion_squad01, init_psion_squad02, taken_knight_squad, init_psion_squad03, init_psion_squad04), then door_phalanx_squad, hall_cabal_squad, hall_psion_squad and cabal_playfight_squad, then the hall phalanxes and anchors. Not written: the ambush, back-hall, portal and casualty squads, the lures and strobes, the objects, the triggers, the doors and the audio hop-on, the firing areas and the squad groups: one run of the live capture does not show them change and what places them is not in the rows. The split into the three groups the phases place is ours.`,
+      extraDecls: [`${W}_lures specops_base_lures`],
+      header: `The base: the bundle 0x0e747941 (slice set 8; no name found for it). Written: the squads one run of the live capture shows change after the party enters slice 8, in the order that run shows them: the visage squad and the four psion squads with the knight (visage_squad, init_psion_squad01, init_psion_squad02, taken_knight_squad, init_psion_squad03, init_psion_squad04), then door_phalanx_squad, hall_cabal_squad, hall_psion_squad and cabal_playfight_squad, then the hall phalanxes and anchors; and the two lures (specops_base_lures, see mission_darksnow_lures.esu). Not written: the ambush, back-hall, portal and casualty squads, the strobes, the objects, the triggers, the doors and the audio hop-on, the firing areas and the squad groups: one run of the live capture does not show them change and what places them is not in the rows. The split into the three groups the phases place is ours.`,
       body(e) {
         const psions = ["init_psion_squad01", "init_psion_squad02", "init_psion_squad03", "init_psion_squad04"];
         const hall = ["door_phalanx_squad", "hall_cabal_squad", "hall_psion_squad", "cabal_playfight_squad", "hall_phalanx_squad01", "hall_phalanx_squad02", "hall_phalanx_squad03", "hall_anchor_squad01", "hall_anchor_squad02", "hall_anchor_phalanx_squad01"];
@@ -202,13 +243,22 @@ ${lane(e, "lane_buzzby", [["trig", "buzzby_trigger"], 1.5, ["prop", "buzzby_obje
         const T = (task, ...ns) => ns.map((n) => [n, task]);
         return `${PRELUDE}
 
-# The base as lanes of beats (see beats.mjs; the 56578 reference notes' tasks, triggers and gaps; its lures, strobes, elevator cinematic, portal
+# The base as lanes of beats (see beats.mjs; the 56578 reference notes' tasks, triggers and gaps; its strobes, elevator cinematic, portal
 # performances and Taken effect are not written).
 def begin_base():
     for sq in ${e.list([...psions, "taken_knight_squad", ...hall])}:
         sq.set_objective(mission_darksnow_base_objective)
     # 1 is open: the original has it so until the reveal; without an order it stands shut (hosted runs, 27 December 2026)
     ${beats(e, [["prop", "taken_door_device", 1], ["member", "taken_portal_squad01__centurion"]])}
+    specops_base_lures.stand()
+    lane_lure_first.wake()
+    lane_lure_second.wake()
+
+script lane_lure_first():
+    specops_base_lures.first()
+
+script lane_lure_second():
+    specops_base_lures.second()
 
 # the reveal: the original shuts the door behind the party (not written, so nobody is shut out), 10 s later the psion squads and the knight come, and the psions fall back in turn
 def begin_reveal():
