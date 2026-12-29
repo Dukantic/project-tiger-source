@@ -8,9 +8,9 @@
 # (neither has a trigger of its own). The penthouse bundle (bundle_88fb49f0, slice 136) places the
 # interactable's placement object and the breadcrumb, upper chokepoint, middle and courtyard
 # squads with the first, and the terminal's placement object and the lower squads with the second
-# (ours: inferred from the names). What completes the first is not known (an open value of ours);
-# the second is done once a player has used its console, pitbull_penthouse_terminal_placement, or
-# after 180 s (ours).
+# (ours: inferred from the names). The first is done once a player has used its console, or after
+# 180 s (ours), and then the door beside it opens, as in Dust Palace; the second is done once a
+# player has used its console, pitbull_penthouse_terminal_placement, or after 180 s (ours).
 
 mission_pitbull_objective_nav pitbull_penthouse_interactable_objective
 mission_pitbull_objective_nav pitbull_penthouse_terminal_objective
@@ -25,6 +25,7 @@ script main():
     bundle_88fb49f0.begin_upper()
     sleep_until_timeout(bundle_88fb49f0.interactable_used(), 180)  # stand-in, ours: an unreported use never stops the mission
     bundle_88fb49f0.disarm_interactable()
+    bundle_88fb49f0.open_lab_door()
     pitbull_penthouse_interactable_objective.finish()
     pitbull_penthouse_terminal_objective.announce()
     bundle_88fb49f0.begin_lower()

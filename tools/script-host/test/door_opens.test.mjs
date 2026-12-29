@@ -103,7 +103,6 @@ const LEFT_SHUT = {
   mission_memory: [/^d_ketch_door$/, "the same ketch as mission_beagle's"],
   mission_omen: [/^hold_to_(breach|wall)_door_device$|^(breech|wall)_door_device$/, PLAYED],
   mission_paradox: [/^throne_chest_phase\.door_device$|^timegate_device$/, RECORDED],
-  mission_pitbull: [/^dummy_door3_device$/, "a dummy by its name"],
   mission_pug: [/^d_iron_tower_gate$/, PLAYED],
   mission_toaster: [/_door_device$/, RECORDED],
   mission_topknot: [/_door_device$/, PLAYED],

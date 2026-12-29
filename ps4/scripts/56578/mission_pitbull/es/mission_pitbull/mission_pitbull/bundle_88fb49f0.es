@@ -7,9 +7,10 @@
 # squads (the breadcrumb squads, the upper chokepoint squads, the middle anchor, the courtyard
 # dummy and the lower anchor, front and window squads) and the two placements
 # (pitbull_penthouse_interactable_placement and pitbull_penthouse_terminal_placement). The split
-# into upper and lower is inferred from the names (ours). Not written: the dummy door, door
-# interactable and control-panel objects, the spawn trigger and the five fallback volumes, the two
-# objectives.
+# into upper and lower is inferred from the names (ours). The door beside the first console
+# (dummy_door3_object and dummy_door3_device) is shut as the console is offered and opens once it
+# is used. Not written: the door interactable and control-panel objects, the spawn trigger and the
+# five fallback volumes, the two objectives.
 
 @activity_bundle(0x88fb49f0)
 bool lower_due = false
@@ -17,6 +18,8 @@ bool upper_squads_done = false
 bool lower_squads_done = false
 trigger_volume lower_squads_spawn_volume
 player_trigger lower_squads_spawn_trigger bind(lower_squads_spawn_volume)
+object dummy_door3_object
+device dummy_door3_device
 squad breadcrumbs_inf01_squad
 squad breadcrumbs_inf02_squad
 squad breadcrumbs_inf03_squad
@@ -102,6 +105,8 @@ def lower_squads_cleared():
     return lower_squads_done
 
 def begin_upper():
+    dummy_door3_object.create()
+    dummy_door3_object.set_device_position(0)
     pitbull_penthouse_interactable_placement.arm()
     begin_upper_squads()
     sc_lower_watch.wake()
@@ -116,6 +121,12 @@ def interactable_used():
 
 def disarm_interactable():
     pitbull_penthouse_interactable_placement.disarm()
+
+# The door beside the console. It stands where Dust Palace's third door does (o_dummy_door3), and recordings of that strike
+# show 0, then 1 once its console is used. The bundle keeps a device row for it too; that this one opens with it is ours.
+def open_lab_door():
+    dummy_door3_object.set_device_position(1)
+    dummy_door3_device.set_device_position(1)
 
 def begin_lower():
     lower_due = true

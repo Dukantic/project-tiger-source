@@ -58,7 +58,7 @@ Order is inferred (above): the phase names. The objectives of a phase are listed
 | # | Phase row | Region (slice set) | Objectives (row group) | Encounter | The phase |
 |---|---|---|---|---|---|
 | 1 | `pitbull_penthouse_goto_phase` | `0x1fe2db2a` (40, the start) | `pitbull_penthouse_goto_objective` | `bundle_b3107af0` | ready; the courtyard squads; the penthouse monitor (inferred) |
-| 2 | `pitbull_penthouse_interact_phase` | `penthouse` (136) | `pitbull_penthouse_interactable_objective`, `pitbull_penthouse_terminal_objective` | `bundle_88fb49f0` | the placements and the upper and lower squads; a 10 s wait (open value, ours); the terminal used (180 s at most, ours) |
+| 2 | `pitbull_penthouse_interact_phase` | `penthouse` (136) | `pitbull_penthouse_interactable_objective`, `pitbull_penthouse_terminal_objective` | `bundle_88fb49f0` | the placements and the upper and lower squads; the first console used (180 s at most, ours), then the door beside it opens; the terminal used (180 s at most, ours) |
 | 3 | `pitbull_atrium_open_door_phase` | `0x92a9921f` (0) | `pitbull_atrium_open_door_objective`, `pitbull_atrium_drop_down_objective` | `bundle_e45dbdc3` | the door console and squads; the console used (180 s at most, ours); the drop-down trigger (inferred) |
 | 4 | `pitbull_atrium_get_data_phase` | `0x92a9921f` (0) | `pitbull_atrium_clear_objective` | `bundle_e45dbdc3` | the engineering squads, done once dead (ours) |
 | 5 | `pitbull_atrium_defend_phase` | `0x92a9921f` (0) | `pitbull_atrium_get_data_objective`, `pitbull_atrium_clear_again_objective` | `bundle_e45dbdc3` | the get-data placement; a Ghost's scan of the archive; the three waves in steps (ours) |
@@ -90,7 +90,7 @@ Everything the scripts do about them is ours and labelled so above. Where a sect
 
 - The dialogue and music sequences (`0x3c1908b9`), the objectives' own incoming and completion lines beyond waiting on them.
 - The clear volumes and the nav points of the phases.
-- The courtyard's dummy door and control-panel objects, the penthouse's door objects and fallback volumes, the atrium's elevator and engineering door devices (in the lab the shaft and the way to the archive stand open without them), screens and fallback volumes, and the bundles' objectives.
+- The courtyard's copies of the penthouse door and control-panel objects, the penthouse's `door_interactable_object`, control-panel object and fallback volumes, the atrium's elevator and engineering door devices (in the lab the shaft and the way to the archive stand open without them), screens and fallback volumes, and the bundles' objectives.
 - The squad groups (the rows list no children).
 - Checkpoints and rewards: not in the rows.
 

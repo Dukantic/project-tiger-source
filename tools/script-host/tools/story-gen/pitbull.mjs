@@ -59,13 +59,14 @@ pitbull_penthouse_goto_objective.finish()`,
       name: "pitbull_penthouse_interact_phase",
       region: "penthouse",
       short: "the interactable, the terminal",
-      comment: `the penthouse. Two objectives in the order of their names (ours): pitbull_penthouse_interactable_objective and pitbull_penthouse_terminal_objective (neither has a trigger of its own). The penthouse bundle (${PENTHOUSE}, slice 136) places the interactable's placement object and the breadcrumb, upper chokepoint, middle and courtyard squads with the first, and the terminal's placement object and the lower squads with the second (ours: inferred from the names). What completes the first is not known (an open value of ours); the second is done once a player has used its console, pitbull_penthouse_terminal_placement, or after 180 s (ours).`,
+      comment: `the penthouse. Two objectives in the order of their names (ours): pitbull_penthouse_interactable_objective and pitbull_penthouse_terminal_objective (neither has a trigger of its own). The penthouse bundle (${PENTHOUSE}, slice 136) places the interactable's placement object and the breadcrumb, upper chokepoint, middle and courtyard squads with the first, and the terminal's placement object and the lower squads with the second (ours: inferred from the names). The first is done once a player has used its console, or after 180 s (ours), and then the door beside it opens, as in Dust Palace; the second is done once a player has used its console, pitbull_penthouse_terminal_placement, or after 180 s (ours).`,
       objectives: ["pitbull_penthouse_interactable_objective", "pitbull_penthouse_terminal_objective"],
       encs: [PENTHOUSE],
       body: `pitbull_penthouse_interactable_objective.announce()
 ${PENTHOUSE}.begin_upper()
 sleep_until_timeout(${PENTHOUSE}.interactable_used(), 180)  # stand-in, ours: an unreported use never stops the mission
 ${PENTHOUSE}.disarm_interactable()
+${PENTHOUSE}.open_lab_door()
 pitbull_penthouse_interactable_objective.finish()
 pitbull_penthouse_terminal_objective.announce()
 ${PENTHOUSE}.begin_lower()
@@ -160,11 +161,13 @@ script sc_ambush_watch():
     {
       bundle: PENTHOUSE,
       id: 0x88fb49f0,
-      header: `The penthouse: the bundle 0x88fb49f0 (slice set 136; no name found for it). Written: its 15 squads (the breadcrumb squads, the upper chokepoint squads, the middle anchor, the courtyard dummy and the lower anchor, front and window squads) and the two placements (pitbull_penthouse_interactable_placement and pitbull_penthouse_terminal_placement). The split into upper and lower is inferred from the names (ours). Not written: the dummy door, door interactable and control-panel objects, the spawn trigger and the five fallback volumes, the two objectives.`,
+      header: `The penthouse: the bundle 0x88fb49f0 (slice set 136; no name found for it). Written: its 15 squads (the breadcrumb squads, the upper chokepoint squads, the middle anchor, the courtyard dummy and the lower anchor, front and window squads) and the two placements (pitbull_penthouse_interactable_placement and pitbull_penthouse_terminal_placement). The split into upper and lower is inferred from the names (ours). The door beside the first console (dummy_door3_object and dummy_door3_device) is shut as the console is offered and opens once it is used. Not written: the door interactable and control-panel objects, the spawn trigger and the five fallback volumes, the two objectives.`,
       extraDecls: [`${W}_interact pitbull_penthouse_interactable_placement`, `${W}_interact pitbull_penthouse_terminal_placement`],
       body(e) {
         e.trig("lower_squads_spawn_trigger:lower_squads_spawn_volume");
         e.bools.push("lower_due = false");
+        e.decl("object", "dummy_door3_object");
+        e.decl("device", "dummy_door3_device");
         const sec = sections(e, {
           upper_squads: [
             { p: [/^breadcrumbs_/] },
@@ -175,6 +178,8 @@ script sc_ambush_watch():
         return `${sec}
 
 def begin_upper():
+    dummy_door3_object.create()
+    dummy_door3_object.set_device_position(0)
     pitbull_penthouse_interactable_placement.arm()
     begin_upper_squads()
     sc_lower_watch.wake()
@@ -188,6 +193,12 @@ def interactable_used():
 
 def disarm_interactable():
     pitbull_penthouse_interactable_placement.disarm()
+
+# The door beside the console. It stands where Dust Palace's third door does (o_dummy_door3), and recordings of that strike
+# show 0, then 1 once its console is used. The bundle keeps a device row for it too; that this one opens with it is ours.
+def open_lab_door():
+    dummy_door3_object.set_device_position(1)
+    dummy_door3_device.set_device_position(1)
 
 def begin_lower():
     lower_due = true
