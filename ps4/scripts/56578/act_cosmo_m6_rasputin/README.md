@@ -64,8 +64,8 @@ Order is `capture` except the last phase, which is inferred (above). The objecti
 | # | Phase row | Region (slice set) | Objectives (row group) | Encounter | The phase |
 |---|---|---|---|---|---|
 | 1 | `phase_rasputin_vendor_main` | start slice (48) | goto | road bundles | ready, then the goto to the vendor; the road squads are placed |
-| 2 | `phase_rasputin_intro` | slice 144 | goto the terminal | `enc_rasputin_m6_hall` | the hall troopers are placed, then the terminal goto |
-| 3 | `phase_rasputin_boss` | `rasputin` (136) | kill | `enc_rasputin_m6` | Omnigul appears, leaves and watches unhurt, two waves, the Ultra Ogre; done once he is dead |
+| 2 | `phase_rasputin_intro` | slice 144 | goto the terminal | `enc_rasputin_m6_hall` | the hall troopers are placed, then the terminal goto; done once Rasputin's console is used (inferred), or 180 s after its volume is reached (ours) |
+| 3 | `phase_rasputin_boss` | `rasputin` (136) | kill | `enc_rasputin_m6` | the room's light goes to 0.5; Omnigul appears, leaves and watches unhurt, two waves, the Ultra Ogre; done once he is dead |
 | 4 | `phase_rasputin_final` | `rasputin` (136) | none (inferred) | none | a 3 s wait (ours), then `set_activity_complete()` and the lifetime's `end_game(30)` |
 
 Regions: the first phase plays in the start slice (48), the intro in 144 (a public slice with no name found, written by its region hash `0xB909C7B2`), the boss and the last phase in `rasputin` (136). Slice 88 is passed through and has no phase of its own.
@@ -81,6 +81,8 @@ The test also checks that every declared member (77 of them) is a row of its bun
 - 30 s: how long a boss's `is_alive()` is waited on before its death is (so a boss killed before it is seen standing does not hang a phase). Ours.
 - 3 s: the wait before the activity completes (`phase_rasputin_final`). Ours.
 - Which of the hall and road squads must die, and where each is placed, are ours (one run of the live capture serves them and says no more).
+- 180 s: how long the console of Rasputin's controls (`sp_placement_console`) is waited for once its volume is reached. Ours. Its object is recorded going from 0 to 1; that its use brings the fight is inferred.
+- The room's light (`o_core_lights`) is recorded at 0, 0.5 and 1; that 0.5 comes as the fight starts is ours, from the music of this mission and of The First Firewall.
 - The boss fight: 0.5 of Omnigul's health or 12 s before she leaves, the pauses between the steps and the 180 s without any change in a wave (no loss, no new body) after which the next one comes anyway. Ours.
 
 ## Not observable (open)
@@ -91,8 +93,9 @@ Everything the scripts do about them is ours and labelled so above.
 
 ## Not written
 
-- The mission's dialogue and music sequences (the audio bundle) and the objectives' own incoming and completion lines beyond waiting on them.
+- The mission's dialogue and music sequences (the audio bundle) beyond the recorded cues (`tools/script-host/tools/strike-gen/sequences.tsv`) and the objectives' own incoming and completion lines beyond waiting on them. Of the cues, `seq_dialog_delta_sea_transition` is started when the vendor goto comes up, not when it is done: the start is ours, the recording has it 0.8 s after the goto is done. In the content the client holds the line back (its mode is "postpone") until a player is in `tv_delta_sea_transition`, some 450 m before the goto's own volume. That a held line waits for its place is inferred, and it was not heard in game.
 - The final phase's objective and trigger (`phase_rasputin_final.sp_objective_goto_terminal`, `pt_end`), the boss phase's volume and nav point (`tv_core`, `np_core`) and its location row's use beyond a declaration.
+- What the tank's skiff brings (`sq_dropship_tank`): it flies in, waits and leaves (`strike-gen/ships.mjs`). From the content: the ways and their markers. Inferred: that the ways are its own; they are the only ones of the bundle, and the way in begins where the ship appears. Ours: the 12 s wait and at most 40 s for a flight; the squads placed beside it stay on the ground as before.
 - The rest of the hall bundle (knights, thralls, control room squads, the core door and its monitor, the hall triggers), the boss bundle's squads the recording does not place (among them the enforcers), its spawn objects and vestige prefab, and the road bundles' ambient content.
 - The other slice bundles (patrols, chests, thorium, events, ambient squads of the world).
 - Checkpoints and rewards: not in the rows.

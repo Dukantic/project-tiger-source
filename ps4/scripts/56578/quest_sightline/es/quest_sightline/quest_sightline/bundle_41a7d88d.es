@@ -7,11 +7,13 @@
 # Rocketyard, then the King's Watch command centre and the Echo of Oryx. Which rows belong to
 # which step and the order of the waves are ours, inferred from the names and the slice
 # membership. The command centre (slice set 32). The waves come one after the other, the Echo with
-# the last (ours). Not written: its performance, shield and spawner, the reinforcement helpers,
-# the effect object.
+# the last (ours). The Taken effect stands from the first wave until the Echo is dead. Not
+# written: his performance and shield, the reinforcement helpers.
 
 @activity_bundle(0x41a7d88d)
 bool echo_done = false
+object taken_fx_object
+object shade_spawner_object
 static_array<squad, 4> wave_1_squads
 static_array<squad, 9> wave_2_squads
 squad wave_2_spawn_owner_squad
@@ -43,6 +45,23 @@ quest_sightline_squadwait cw_19
 quest_sightline_squadwait cw_20
 quest_sightline_squadwait cw_21
 quest_sightline_squadwait cw_22
+
+# Ours: the next group comes when 2 or fewer of this one are left (see tools/strike-gen/waves.mjs). A squad counts once reported.
+def squads_low(squads, groups, n):
+    ok = true
+    left = 0
+    for sq in squads:
+        if not squad_gone(sq):
+            if not sq.was_reported_alive():
+                ok = false
+            left = left + sq.alive_count()
+    for group in groups:
+        for sq in group:
+            if not squad_gone(sq):
+                if not sq.was_reported_alive():
+                    ok = false
+                left = left + sq.alive_count()
+    return ok and left <= n
 
 def arm_squad(sq):
     pass
@@ -404,14 +423,20 @@ def begin_echo():
     sc_echo.wake()
 
 script sc_echo():
+    taken_fx_object.snap_device_position(0.9)
+    taken_fx_object.create()
+    shade_spawner_object.create()
+    shade_spawner_object.set_device_position(0)
     place_squads([], [wave_1_squads])
-    sleep_until(squads_dead([], [wave_1_squads]))
+    sleep_until(squads_dead([], [wave_1_squads]) or squads_low([], [wave_1_squads], 2))
     place_squads([wave_2_spawn_owner_squad, wave_2_turret_squad], [wave_2_squads])
-    sleep_until(squads_dead([wave_2_spawn_owner_squad, wave_2_turret_squad], [wave_2_squads]))
+    sleep_until(squads_dead([wave_2_spawn_owner_squad, wave_2_turret_squad], [wave_2_squads]) or squads_low([wave_2_spawn_owner_squad, wave_2_turret_squad], [wave_2_squads], 2))
     place_squads([wave_3_spawn_owner_squad], [wave_3_squads])
-    sleep_until(squads_dead([wave_3_spawn_owner_squad], [wave_3_squads]))
+    sleep_until(squads_dead([wave_3_spawn_owner_squad], [wave_3_squads]) or squads_low([wave_3_spawn_owner_squad], [wave_3_squads], 2))
     place_squads([boss_squad], [wave_4_squads])
+    shade_spawner_object.set_device_position(1)
     sleep_until(squads_dead([boss_squad], []))
+    taken_fx_object.set_device_position(0)
     echo_done = true
 
 def echo_cleared():

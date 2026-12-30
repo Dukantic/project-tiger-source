@@ -369,6 +369,8 @@ export class ActivitySession {
         this.out.push({ items: items.map((i) => ({ ...i })), type: "rows_cleared" });
       },
       onPhaseStarted: (decl) => this.phaseStarted(decl),
+      // a raid's phases place their own fights, as the original's; a story phase may wait for the one before's
+      wipeKeepsEarlierEnemies: !/raid/.test(options.activity),
       phaseProgress: {
         read: () => this.phaseIndex,
         write: (index) => {
@@ -391,8 +393,9 @@ export class ActivitySession {
     this.doors = this.standIn || process.env.D1_AH_SCRIPTS_DEVICE_ROWS !== "1" ? undefined
       : new DoorOpens(bs, this.runtime, this.bundles, this.types, this.activity.name, (line) => this.log(line));
     this.spawnFrom = spawnPlaces(this.api.itemKey, this.types.Squad); // squad key -> the squad whose spawn places it uses
+    this.objectPlaces = new Map(); // object key -> which of its places in content it stands at (set_object_place)
     bindSquadReports(this.runtime, this.squadReports, this.api.itemKey, this.assistReports, {
-      spawnFrom: this.spawnFrom,
+      spawnFrom: this.spawnFrom, objectPlaces: this.objectPlaces,
       down: this.squadDown, lost: this.squadLost, said: this.eventSaid, calls: this.eventCalls, up: this.squadUp, memberDown: this.memberDown, members: this.members, lastCounts: this.lastCounts, zeros: this.zeros, squadPlaced: this.squadPlaced, entered: this.entered, areas: this.areas, passed: this.passed, flow: this.reportFlow, stateOnly: this.stateOnly, gone: this.gone, goneMembers: this.goneMembers, named: this.namedMembers, points: this.points, firingAreas: this.firingAreas, bundles: this.bundles,
       publicArea: /^ambient_/.test(this.activity.name),
     });
@@ -639,6 +642,8 @@ export class ActivitySession {
       const changes = this.changes.map((change) => {
         const spawnFrom = change.kind === "squad" && change.item && this.spawnFrom?.get(this.api.itemKey(change.item.bundle, change.item.typeIndex));
         if (spawnFrom) change = { ...change, state: { ...change.state, spawnFrom } };
+        const place = change.kind === "object" && change.item && this.objectPlaces?.get(this.api.itemKey(change.item.bundle, change.item.typeIndex));
+        if (Number.isInteger(place)) change = { ...change, state: { ...change.state, place } };
         // Here, after named_members.mjs has said which squads are placed.
         if (change.kind === "squad" && this.tempers) return withRecorded(change, this.tempers);
         if (change.kind === "playerObjective" && change.state.progress && progressCounters()) {
@@ -712,6 +717,19 @@ export class ActivitySession {
       else if (entry.typeId === this.types.Actor && entry.typeIndex === row.typeIndex) break;
     }
     return squad === undefined ? undefined : this.api.itemKey(row.bundle, squad);
+  }
+
+  // The squads that fell before the running phase began. Nobody makes them again after a wipe, so a phase that waits for one
+  // (Regicide's last one waits for the King of the phase before) has to hear once more that it fell.
+  fallenBefore() {
+    const { journal, options } = this.runtime;
+    if (options.wipeKeepsEarlierEnemies !== true) return [];
+    const placed = new Set(journal.standing());
+    const rows = this.bundles.flatMap((tag) => (tag.rows ?? []).filter((r) => r.typeId === this.types.Squad).map((r) => ({ ...r, bundle: tag.bundle })));
+    return rows.filter((row) => {
+      const key = `${row.bundle >>> 0}:${row.typeId}:${row.typeIndex}`; // (phase_journal.ts rowKey)
+      return placed.has(key) && !journal.alive.has(key) && this.squadDown.has(this.api.itemKey(row.bundle, row.typeIndex));
+    });
   }
 
   // Whether the bundle's area is one the host has active (all of them until it names a set).
@@ -1101,7 +1119,8 @@ export class ActivitySession {
         r.reportLootGathered((n) => materials.has(n >>> 0));
         break;
       }
-      case "hard_wipe":
+      case "hard_wipe": {
+        const fallen = this.fallenBefore();
         this.actorCommands.clear();
         for (const command of this.passengerCommands.values()) command.reported = true;
         this.squadReports.clear();
@@ -1131,7 +1150,9 @@ export class ActivitySession {
         r.resetCurrentPhase();
         this.kills?.reset();
         this.arena?.reset();
+        for (const row of fallen) for (const count of [1, 0]) this.countedAlive(row, count);
         break;
+      }
       case "sandbox":
         // D1_SANDBOX: the host only sends it with the knob on; runSandbox checks every word and never throws.
         runSandbox(this, Array.isArray(msg.args) ? msg.args : []);

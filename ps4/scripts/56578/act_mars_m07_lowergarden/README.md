@@ -38,11 +38,13 @@ its values are test targets, not constants, and no timing is taken from it (phas
 
 **The slice sequence is `capture`:** one run of the live capture shows 144, 8, 24, 208, 32, 200, 104, 105 and back to 104 (`plains`, `battleground`, `cabal_checkpoint`, `valley`, `catacombs`, `uppergarden`, `lowergarden`; 105 shares the lower garden's region hash and is the detour of the cinematic). The objective order in that run is `capture`: the valley goto (144 to 208), the kill and the gate (208), the catacombs goto (208 to 32), the pit (32 to 200), the upper garden kill (200), the lower garden goto (200 to 104), the glyphs, the kiosk and the heart goto (104). The three final kills (hopdown, darkness, climax) appear in that run and never show active. Phase membership comes from the row-name prefixes. The type-60 order valley, catacombs, uppergarden, lowergarden, then hopdown, darkness and climax is `capture`.
 
-**Three phases are inferred.** `phase_plains` (no objective, slice 144) is placed first; `phase_lowergarden_cinematic` (the 105 detour) is placed after the lower garden; `phase_lowergarden_final` is placed last. **The activation of the three final kills is inferred**: they are scripted in the order hopdown, darkness, climax (ours).
+**Two phases are inferred.** `phase_plains` (no objective, slice 144) is placed first; `phase_lowergarden_final` is placed last. `phase_lowergarden_cinematic` is the 105 detour: the content's state hash of slice 105 is the FNV-1 of this phase's name. **The activation of the three final kills is inferred**: they are scripted in the order hopdown, darkness, climax (ours).
+
+**The film has a heart of its own.** Slice 105 does not hold the lower garden's bundle, so its heart, statues and minotaurs are not in the film. The phase bundle's prefab `phase_lowergarden_cinematic.sp_specops_heart` is the only one there, and slice 104 does not hold it. The recording has its objects made at 0, the second dumpling control at 1 later, and its three squads changed. They stand from the start of the film's phase until the film is done; those two moments are ours.
 
 **The squads are the ones one run of the live capture shows activate; which objective each belongs to is ours.** The checkpoint ambush's two psions (served on the entry to 24; ambient, the valley kill does not count them); the Vex gate's defenders, the six squads `scp_vexcloud_gate._squad[0]` to `[5]` of the valley bundle `0x866b68df` (listed in slice set 208; picked by the pattern's name, ours: the rows give no objective for them; its dropship squad and pilot are not placed, and its respawn timer is not written; they are placed together, one wave, when the valley goto's trigger fires, and the kill is done once they are dead, or let go 90 s after placing them if the client reported none of them alive, open value: ours); the catacombs' hall, pit and foyer squads (served on the entry to 32); the upper garden's squads, the boss among them (served on the entry to 200); and the lower garden's foyer, glyph, centre and nexus squads (served on the entry to 104), its five minion waves (served in 105) and the three heart minotaurs of the heart prefab, which also appears in the phase bundle under the cinematic phase. Which trigger starts which group is read from the names (ours). The follow-on cinematic, A Hero's Return (activity 206), is a separate activity and is not part of this script.
 
-**One community source:** the upper garden's door to the lower garden (device position 1, 1 s after the boss is dead) and the lower garden's devices (the two controls and ghost cages, the spire's scaffolding, eye and tower, the block, the kiosk's positions, the key and its lasers and the door to the heart, 27 s after the lasers appear; ours: the glyph and kiosk steps wait for the party reaching the glyph and the kiosk placement's use, where the reference waits for objects we do not write) follow Blam Network's restored 56578 mission scripts (Fukugen Daihon, read from a local checkout; see THIRD_PARTY.md), as values, order and timing in our own words. Every other flow below is read from row names and is labelled ours or inferred.
+**One community source:** the upper garden's door to the lower garden (device position 1, 1 s after the boss is dead) and the lower garden's devices (the two controls and ghost cages, the spire's scaffolding, eye and tower, the block, the kiosk's positions, the key and its lasers and the door to the heart, 27 s after the lasers appear; the glyph and kiosk steps wait for their placements' use) follow Blam Network's restored 56578 mission scripts (Fukugen Daihon, read from a local checkout; see THIRD_PARTY.md), as values, order and timing in our own words. Every other flow below is read from row names and is labelled ours or inferred.
 
 ## Bundle names
 
@@ -60,7 +62,7 @@ The regions `plains` 144, `cabal_checkpoint` 24, `valley` 208, `catacombs` 32, `
 
 ## Phases and objectives
 
-Order is `capture` except the three phases marked inferred (above). The objectives of a phase are listed in the order one run of the live capture shows them.
+Order is `capture` except the two phases marked inferred (above). The objectives of a phase are listed in the order one run of the live capture shows them.
 
 | # | Phase row | Region (slice set) | Objectives (row group) | Encounter | The phase |
 |---|---|---|---|---|---|
@@ -68,8 +70,8 @@ Order is `capture` except the three phases marked inferred (above). The objectiv
 | 2 | `phase_valley` | `plains` (144, then 208) | goto, kill, gate | `enc_checkpoint_amb1`, `0x866b68df` | the psions as the goto starts (ambient); the gate's six defenders (`0x866b68df`) once the goto's trigger fires, the kill once they are dead or 90 s after placing them with none reported (ours); the gate trigger |
 | 3 | `phase_catacombs` | `valley` (208, then 32) | goto the catacombs | none | the goto |
 | 4 | `phase_uppergarden` | `catacombs` (32, then 200) | pit, kill | `enc_catacombs_m07`, `enc_uppergarden_m07` | the start trigger; the catacombs' squads behind their triggers and the pit; the upper garden's squads, dead (ours) |
-| 5 | `phase_lowergarden` | `uppergarden` (200, then 104) | goto, glyphs, kiosk, heart goto | `enc_lowergarden_m07` | the goto; the foyer and glyph squads behind their triggers; the kiosk placement, used once; the heart goto |
-| 6 | `phase_lowergarden_cinematic` | `lowergarden` (105, inferred) | none (inferred) | `enc_lowergarden_m07` | the cutscene, the five minion waves one after the other (ours), then the phase's heart squads |
+| 5 | `phase_lowergarden` | `uppergarden` (200, then 104) | goto, glyphs, kiosk, heart goto | `enc_lowergarden_m07` | the goto; the foyer and glyph squads behind their triggers; the two glyphs scanned, or 180 s after the glyph squads are dead (ours); the kiosk placement, used once; the heart goto |
+| 6 | `phase_lowergarden_cinematic` | `lowergarden` (105) | none | `enc_lowergarden_m07` | the cutscene with the phase's own heart, statues and heart squads, taken away when it is done (ours: when); the five minion waves one after the other (ours) |
 | 7 | `phase_lowergarden_hopdown` | `lowergarden` (104) | kill (inferred activation) | `enc_lowergarden_m07` | the waves dead, then the first heart minotaur dead (ours) |
 | 8 | `phase_lowergarden_darkness` | `lowergarden` (104) | kill (inferred activation) | `enc_lowergarden_m07` | the boss trigger, then the second heart minotaur dead (ours) |
 | 9 | `phase_lowergarden_climax` | `lowergarden` (104) | kill (inferred activation) | `enc_lowergarden_m07` | the third heart minotaur dead (ours) |
@@ -88,19 +90,19 @@ The test also checks that every declared member (194 of them) is a row of its bu
 - 30 s: how long a boss's `is_alive()` is waited on before its death is (so a boss killed before it is seen standing does not hang a phase). Ours.
 - Squad tasks, their triggers and the gaps between steps follow the 56578 reference notes (values and order only; the code and words are ours). A wait on a trigger or a health reading that could hang is capped (the caps are ours). Not seen in game yet.
 - 3 s (twice): the first phase's wait and the wait before the activity completes. Open value, ours.
-- Which squads each objective counts, which trigger starts which group, which wave and heart squad belongs to which final kill, and how the phase's heart squads relate to the bundle's are ours.
+- Which squads each objective counts, which trigger starts which group, and which wave and heart squad belongs to which final kill are ours.
 
 ## Not observable (open)
 
 Sequences, music and cinematic playback, trigger conditions, what causes a transition, counters, the objectives one run of the live capture never shows, failure and retry, checkpoints and rewards are in neither the rows nor the capture.
-Open: what the glyph placements and the heart do in the world; when the three final kills activate; the squads that run does not show change.
+Open: what the heart does in the world; when the three final kills activate; the squads that run does not show change.
 Everything the scripts do about them is ours and labelled so above.
 
 ## Not written
 
 - The mission's music sequences (the bundle `0xe44359c7`), the vex announcement sequences and the objectives' own incoming and completion lines beyond waiting on them.
-- The glyph placements' object and filter arrays, the objective bindings of the glyphs and the kiosk, the monitors (`pm_valley`, `pm_catacombs`, `pm_ledge`, `pm_cabal_checkpoint`), the kill volumes, the nav points and the minion objectives.
-- The heart prefab's objects (spectacle, heart, statues, minotaur stim, dumpling controls, collar light) and the three heart minotaurs' ultra members, the door prefab (tower, scaffolding, eye, door, key), the glyph, door and ghost-cage objects and devices, the boss row of type 62.
+- The objective bindings of the glyphs and the kiosk, the monitors (`pm_valley`, `pm_catacombs`, `pm_ledge`, `pm_cabal_checkpoint`), the kill volumes, the nav points and the minion objectives.
+- The heart prefabs' `o_mino_stim` and the three heart minotaurs' ultra members, the glyph objects (`o_glyph_a`, `o_glyph_b`), the boss row of type 62.
 - The squads that run does not show change: the checkpoint's road and bunker legionaries and phalanx, the catacombs' pit minotaur and first foyer goblin, the upper garden's gulch minotaur and pit hobgoblins.
 - The follow-on cinematic, A Hero's Return (activity 206), which is a separate activity.
 - Checkpoints and rewards: not in the rows.
@@ -128,6 +130,15 @@ Ours: phases 2, 3 ended on a spot on the way out. That wait now also ends when t
 ## A fight already left behind (ours)
 
 Ours: in phase 2 a wait on a fight, console or flag of an area also ends once every player has been in a later area, one the mission has not used before: the area's own scripts stop running when no player is left there, so the wait could never end. In a fireteam the fight goes on while one player has not been further, and its area's scripts keep running. A squad left behind is not removed. Not covered: bosses, hard-wipe rooms, ways the script itself keeps shut. Offline results only: nothing here says how it plays in game.
+
+## Opening orders taken from a recording of the original
+
+Written by `tools/script-host/tools/strike-gen/recorded.mjs`. This replaces anything above that calls these rows not written. The
+rows and their opening are recorded; the phase or step they are given in is ours. None is closed again: a door the original shuts
+again later stays open, as an open door blocks nothing. Recorded rows that are not ordered, and why: `recorded_data.mjs`
+(`LEFT_OUT`). In all worlds: 88 rows are written this way, in 36 worlds; of 1038 recorded rows, 445 are ordered by a script and 593 are left out.
+
+- start of `phase_plains`: `o_door`
 
 ## The wait on a squad (ours)
 

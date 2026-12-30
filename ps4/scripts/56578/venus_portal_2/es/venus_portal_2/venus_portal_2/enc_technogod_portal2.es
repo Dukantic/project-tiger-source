@@ -11,9 +11,9 @@
 # servitor, shanks above and below, invisible vandals above and below and two
 # captain squads; the soul coffin (soul_coffin_prefab) and its summoning volume
 # (pt_summon_boss) and the boss monitor. Authored from the row names; the order, and
-# which squads belong to the first objective, are ours. Not written: the skiffs'
-# flight (their members and enter and exit paths), the invincible hop-on, the boss
-# monitor's use, the filters, the squad groups (the rows list no children), the AI
+# which squads belong to the first objective, are ours. The first
+# skiff flies in, waits and leaves (tools/strike-gen/ships.mjs). Not written: the
+# invincible hop-on, the boss monitor's use, the filters, the squad groups (the rows list no children), the AI
 # objective and the props.
 
 @activity_bundle("enc_technogod_portal2")
@@ -52,6 +52,10 @@ squad sq_boss_tier2_captains01
 squad sq_boss_tier2_captains02
 squad sq_boss
 squad_member sq_boss__ultra_captain
+squad_member sq_skiff01__skiff
+control_point_set cps_enter_skiff01
+control_point_set cps_exit_skiff01
+c_command_script __cs
 venus_portal_2_squadwait cw_0
 venus_portal_2_squadwait cw_1
 venus_portal_2_squadwait cw_2
@@ -440,6 +444,31 @@ def wait_fall(boss):
     sleep_until_timeout(boss.is_alive(), 30)  # open value: ours
     sleep_until(not boss.is_alive())
 
+# The ships (ours: ships.mjs): in, their squads out, off again.
+script sc_fly_sq_skiff01():
+    carry_mark(sq_skiff01)
+    sq_skiff01__skiff.place()
+    __cs.clear()
+    __cs.snap_to(cps_enter_skiff01, 0)
+    __cs.ability("dropship", "enter_45")
+    __cs.move_to(cps_enter_skiff01, 1, false)
+    __cs.move_to(cps_enter_skiff01, 2, true)
+    __cs.set_channel_scalar("doors", 1)
+    sq_skiff01__skiff.execute(__cs)
+    sleep(2)
+    sleep_until_timeout(sq_skiff01__skiff.get_command_script_state() != e_command_script_state.executing, 40)
+    sleep(12)  # ours: which squads it brings is not known, they are placed as before
+    __cs.clear()
+    __cs.set_channel_scalar("doors", 0)
+    __cs.move_to(cps_exit_skiff01, 0, false)
+    __cs.move_to(cps_exit_skiff01, 1, false)
+    __cs.move_to(cps_exit_skiff01, 2, false)
+    __cs.ability("dropship", "exit_25")
+    sq_skiff01__skiff.execute(__cs)
+    sleep(2)
+    sleep_until_timeout(sq_skiff01__skiff.get_command_script_state() != e_command_script_state.executing, 40)
+    sq_skiff01__skiff.remove()
+
 def begin_fallen():
     sc_fallen.wake()
 
@@ -456,7 +485,7 @@ script sc_fallen():
     place_group([sq_shock_shanks01])
     sleep_until(group_dead([sq_shock_daggers01, sq_shock_daggers02]))
     sleep_until(group_dead([sq_shock_shanks01, sq_shock_shanks02]))
-    place_group([sq_skiff01])  # ours: a transport squad is placed, not waited on (it may never die or be reported; same rule as carry.mjs transportTest)
+    sc_fly_sq_skiff01.wake()  # ours: a ship is not waited on (it may never die or be reported; same rule as carry.mjs transportTest)
     place_group([sq_drop01])
     place_group([sq_drop02])
     sleep_until(group_dead([sq_drop01]))
@@ -487,14 +516,49 @@ script sc_boss():
     soul_coffin_prefab.drop()
     boss_done = true
 
+# His support on the clock of Project Golden Age's version, whose author calls the gaps longer than the original's: six groups, then
+# one more every half minute for as long as he stands. A group that comes again is filled up to its size.
+def again(squads):
+    for sq in squads:
+        sq.respawn()
+
 script sc_boss_waves():
-    place_group([sq_boss_servitor, sq_boss_shanks_top01, sq_boss_shanks_top02])
-    place_group([sq_boss_shanks_btm01, sq_boss_shanks_btm02])
-    sleep_until(group_dead([sq_boss_servitor, sq_boss_shanks_top01, sq_boss_shanks_top02]))
+    sleep(15.5)
+    place_group([sq_boss_servitor, sq_boss_shanks_btm01, sq_boss_shanks_top01])
+    sleep(55)
+    place_group([sq_boss_tier2_captains01])
+    sleep(15)
+    place_group([sq_boss_invis_vandals_top, sq_boss_invis_vandals_btm01, sq_boss_invis_vandals_btm02])
+    sleep(14.5)
+    place_group([sq_boss_shanks_btm02, sq_boss_shanks_top02])
+    sleep(22.5)
+    place_group([sq_boss_tier2_captains02])
+    sleep(10)
     place_group([sq_boss_tier2_servitor])
-    sleep_until(group_dead([sq_boss_tier2_servitor, sq_boss_shanks_btm01, sq_boss_shanks_btm02]))
-    fight([sq_boss_invis_vandals_top, sq_boss_invis_vandals_btm01, sq_boss_invis_vandals_btm02])
-    fight([sq_boss_tier2_captains01, sq_boss_tier2_captains02])
+    sleep(21)
+    again([sq_boss_shanks_btm02, sq_boss_invis_vandals_top])
+    sleep(16)
+    again([sq_boss_tier2_servitor])
+    sleep(27)
+    again([sq_boss_servitor])
+    sleep(6)
+    again([sq_boss_shanks_top02])
+    sleep(12)
+    again([sq_boss_invis_vandals_btm01])
+    sleep(31)
+    again([sq_boss_invis_vandals_btm02, sq_boss_shanks_btm01])
+    sleep(18)
+    again([sq_boss_tier2_captains01])
+    sleep(11)
+    again([sq_boss_shanks_top01])
+    sleep(21)
+    again([sq_boss_shanks_btm02])
+    sleep(20)
+    again([sq_boss_invis_vandals_top])
+    while true:
+        for sq in [sq_boss_shanks_btm01, sq_boss_invis_vandals_top, sq_boss_shanks_top01, sq_boss_tier2_captains01, sq_boss_invis_vandals_btm01, sq_boss_shanks_btm02, sq_boss_servitor, sq_boss_invis_vandals_btm02, sq_boss_shanks_top02, sq_boss_tier2_captains02, sq_boss_tier2_servitor]:
+            sleep(30)
+            again([sq])
 
 def boss_dead():
     return boss_done

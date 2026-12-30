@@ -266,7 +266,7 @@ def ship_cleared():
     {
       bundle: FORTRESS,
       id: 0x87934d52,
-      header: `The fortress: the bundle 0x87934d52 (slice set 48; no name found for it). Written: its 12 squads (the outside infantry and pike squads, the thunderdome entrance squads, the three fleeing and the waiting dropship squads and the entrance sniper), in the order of the names, one after the other, not waited on. Not written: the cable object, the two objectives and the three triggers (the explosion and music triggers): nothing says what places them.`,
+      header: `The fortress: the bundle 0x87934d52 (slice set 48; no name found for it). Written: its 12 squads (the outside infantry and pike squads, the thunderdome entrance squads, the three fleeing and the waiting dropship squads and the entrance sniper), in the order of the names, one after the other, not waited on. The fleeing ships leave, the waiting one comes, waits and leaves (ships.mjs). Not written: the cable object, the two objectives and the three triggers (the explosion and music triggers): nothing says what places them.`,
       body(e) {
         return sections(e, { fortress: [{ p: [/^outside_/] }, { p: [/^thunderdome_entrance_/] }, { p: [/^fleeing_dropship/, "waiting_dropship01_squad"] }, { p: ["entrance_sniper01_squad"] }] });
       },
@@ -342,9 +342,41 @@ def chamber_cleared():
 def begin_boss():
     sc_boss.wake()
 
+# As in footage of the original (one run, two players): the first Iron Lord alone; 20 s after it falls the second, with the first Splicers in
+# between; the third 34 s later whether the second stands or not; more Splicers 50 s after that. The last wave's moment is ours.
 script sc_boss():
-${st([["tomb_iron_lord1_squad", "tomb_iron_lord2_squad", "tomb_iron_lord3_squad"], [/^tomb_wave1_/], [/^tomb_wave2_/], [/^tomb_wave3_/]], [lords, ...waves.map((q) => [q])])}
+    sc_axes.wake()
+    ${lords[0]}.cue_start()
+    ${e.P("tomb_iron_lord1_squad")}
+    sleep_until(${e.D("tomb_iron_lord1_squad")})
+    sleep(8)
+    ${waves[0]}.cue_start()
+    ${e.P(/^tomb_wave1_/)}
+    sleep(12)
+    ${lords[1]}.cue_start()
+    ${e.P("tomb_iron_lord2_squad")}
+    sleep(34)
+    ${lords[2]}.cue_start()
+    ${e.P("tomb_iron_lord3_squad")}
+    sleep(50)
+    ${waves[1]}.cue_start()
+    ${e.P(/^tomb_wave2_/)}
+    sleep_until(${e.D(/^tomb_wave1_/, /^tomb_wave2_/)})
+    ${waves[2]}.cue_start()
+    ${e.P(/^tomb_wave3_/)}
+    sleep_until(${e.D("tomb_iron_lord2_squad", "tomb_iron_lord3_squad", /^tomb_wave3_/)})
     boss_done = true
+
+def axe_gone(axe):
+    return not (axe.is_alive() or axe.is_held())
+
+# An axe that is used up comes back at its place. The 20 s are ours.
+script sc_axes():
+    while not boss_done:
+        sleep(20)
+        for axe in [axe_artifact_object, axe_artifact2_object, axe_artifact3_object, axe_artifact4_object]:
+            if axe_gone(axe):
+                axe.create()
 
 def boss_cleared():
     return boss_done

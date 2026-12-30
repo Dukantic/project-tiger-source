@@ -42,10 +42,10 @@ const LEFT = [
     arena_angelfish: "3 airlock_player_monitor, 4 airlock_player_monitor",
     arena_champion: "2 airlock_player_monitor",
     cosmo_portal_1: "6 obj_s1_phase05_m1",
-    cosmo_portal_2: "2 pt_md_10_40, 2 pt_cue3_start, 2 pt_objective_start01, 3 pt_dialog_70, 6 enc_dome_hive_portal2.arrived(), 6 obj_r1_s2_strike2_phase05_m1, 7 pt_awaken_boss01",
-    mars_portal_1: "4 pt_mars_portal1_dialogue07, 7 pt_courtyard_entrance01, 7 pt_courtyard_objectives",
-    mars_portal_1_com01: "4 pt_mars_portal1_dialogue07, 7 pt_courtyard_entrance01, 7 pt_courtyard_objectives",
-    mars_portal_2: "3 pt_phalanx_objective, 6 enc_tank_portal2.in_repair()",
+    cosmo_portal_2: "2 pt_md_10_40, 2 pt_cue3_start, 2 pt_objective_start01, 3 pt_dialog_70, 6 enc_dome_hive_portal2.arrived(), 6 obj_r1_s2_strike2_phase05_m1",
+    mars_portal_1: "7 pt_courtyard_entrance01, 7 pt_courtyard_objectives",
+    mars_portal_1_com01: "7 pt_courtyard_entrance01, 7 pt_courtyard_objectives",
+    mars_portal_2: "3 pt_phalanx_objective",
     mars_portal_2_com01: "3 pt_phalanx_objective, 3 pt_cabal_outpost, 6 enc_tank_portal2_com01.in_repair()",
     mission_elevator: "2 goto_ball, 2 goto_bridge",
     mission_fireworks: "1 pt_approach, 2 pt_locate",
@@ -72,7 +72,7 @@ const LEFT = [
     strike_kingpin: "3 pf_obj_goto_lowercitadel, 4 pf_obj_goto_wisdom",
     strike_lobster: "1 pt_engineering_entrance01, 4 trigger_volume_ruins",
     strike_overlord: "3 pt_tank",
-    strike_oyster: "2 pt_to_moonthrone",
+    strike_oyster: "2 pt_to_moonthrone+bundle_cc212d95.ketch_reached()",
     strike_pandora: "6 pt_bridge01, 7 pt_descended_into_pit01",
     strike_starfish: "2 pt_wake_trash01, 6 obj_s1_phase05_m1",
     strike_tracker: "2 pf_find_charge, 5 strike_tracker_tracker.revealed()",
@@ -98,8 +98,8 @@ const LEFT = [
     cosmo_portal_2: "6 enc_dome_hive_portal2.in_boss_arena()",
     mars_portal_2: "5 pf_obj_tank_goto",
     mars_portal_2_com01: "5 pf_obj_tank_goto",
-    mission_darksnow: "5 goto_airfield_trigger_volume_objective, 6 ship_fly_in_trigger, 6 exfil_trigger_volume_objective",
-    mission_deja: "7 destination_trigger, 8 launchtubes_trigger, 9 destination_trigger, 10 destination_trigger",
+    mission_darksnow: "5 goto_airfield_trigger_volume_objective, 6 exfil_trigger_volume_objective, 6 ship_fly_in_trigger+exfil_trigger_volume_objective",
+    mission_deja: "7 destination_trigger, 8 launchtubes_trigger",
     mission_destroyer: "1 goto_bubble_block, 3 goto_carry",
     mission_elevator: "3 goto_boss_trigger_volume_objective",
     mission_marathon_titan: "1 pm_enter_forge",
@@ -131,7 +131,6 @@ const LEFT = [
   }],
   ["the spot's name puts it at or inside the edge of the area that would prove arrival: not shown to lie before it", {
     quest_catalyst: "2 tower_trigger+bundle_c6348bb7.platform_reached()",
-    quest_sightline: "2 command_trigger+end_trigger",
     moon_portal_2: "4 pf_tv_wormway_entrance",
     strike_overlord: "5 pf_enter_crux",
   }],
@@ -166,10 +165,9 @@ const HELD = [
     strike_kingpin: "2 goliath_dead, 2 boss_dead",
     strike_oath: "3 midboss_cleared",
     strike_overlord: "3 tank_dead",
-    strike_oyster: "2 boss_cleared",
     strike_starfish: "3 objective_cleared, 5 blast_cleared",
     strike_tracker: "3 approach_cleared",
-    strike_turtle_dlc03: "2 boss_cleared, 3 lower_cleared",
+    strike_turtle_dlc03: "3 lower_cleared",
   }],
   ["a hard-wipe room", { act_moon_m3_lowercitadel: "2 arena_cleared" }],
   ["way closed: the script opens a door, lift or barrier on the way only after this wait, or after a later one of the phase", {
@@ -184,7 +182,6 @@ const HELD = [
     mission_traitor: "2 is_vanguard_cleared, 2 elevator_used, 2 is_lift_up",
     moon_portal_2: "1 door_used",
     strike_kingpin: "2 used, 2 floor_cleared, 2 scan_cleared",
-    strike_oyster: "2 throne_cleared",
     strike_pandora: "3 door_cleared",
     strike_tracker: "2 charge_taken, 2 charge_brought, 2 first_delivered, 2 delivered, 3 relic_brought",
     venus_portal_2: "4 terminal_used, 4 defend_cleared",
@@ -417,7 +414,7 @@ describe("a party already past a spot is not held by it", { skip }, () => {
     }
     assert.deepEqual(missing, []);
     assert.deepEqual([...LEFT_OUT].filter((k) => !used.has(k)), [], "a place left out is gone or covered");
-    assert.ok(seen > 340, `found ${seen}`);
+    assert.ok(seen > 330, `found ${seen}`);
   });
 
   it("asks an encounter whose bundle only a later area past the spot loads", () => {

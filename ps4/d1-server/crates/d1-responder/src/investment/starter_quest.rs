@@ -306,9 +306,15 @@ fn write_values(s: &mut Snapshot) {
 const AGAIN: u32 = 0xf8c7_d88d; // Variations on a Theme
 
 /// `line`'s `step` asks for a mission the character has finished. In the original the quest is what opens the mission; here the
-/// Director shows them all, so it may well be done before the quest is taken.
+/// Director shows them all, so it may well be done before the quest is taken. A step with a reward of its own is played for it.
 fn mission_done(s: &Snapshot, line: u32, step: u32) -> bool {
-    line != AGAIN && quests().missions.get(&(line, step)).is_some_and(|m| m.iter().any(|a| s.completions.contains(a)))
+    line != AGAIN && own_rewards(line, step).is_empty() && quests().missions.get(&(line, step)).is_some_and(|m| m.iter().any(|a| s.completions.contains(a)))
+}
+
+/// What a step's own list gives, `(content index, amount)`; the amount 0 is a preview of the line's.
+fn own_rewards(line: u32, step: u32) -> Vec<(u16, u32)> {
+    let row = line_step(line, step).ok().and_then(|c| crate::tables::tables().bounties.get(&c));
+    row.map(|b| b.rewards.iter().copied().filter(|r| r.1 > 0).collect()).unwrap_or_default()
 }
 
 /// The first step of `line` at or after `step` that is still to do: not [`PASSED`], its mission not finished.
@@ -377,7 +383,7 @@ fn end_level_steps(s: &mut Snapshot, template: &[u8]) -> Vec<String> {
 }
 
 /// After any quest change: the lines now due are started and the values written.
-fn settle(s: &mut Snapshot, template: &[u8], notes: &mut Vec<String>) {
+pub(super) fn settle(s: &mut Snapshot, template: &[u8], notes: &mut Vec<String>) {
     if !values_enabled() {
         return;
     }
@@ -512,8 +518,8 @@ pub fn grant_first(s: &mut Snapshot, template: &[u8], agr_done: bool) -> Result<
 
 /// The swap: `activity` completed. Every held step that [`STEP_ENDS`] or, with `missions`, its own
 /// text ends with it is deleted and the next one given (the freed slot is the first free one, so it
-/// is reused). `Ok(None)`: nothing to advance. Nothing is paid: the rewards these steps list have the
-/// amount 0, a preview of the line's (both missions of The Nightstalker's Trail list the subclass).
+/// is reused). `Ok(None)`: nothing to advance. A step's own reward is paid (Blighted Chalice's sword); with no room for it
+/// the step stays, to be played again.
 pub fn advance(s: &mut Snapshot, activity: u16, missions: bool, template: &[u8]) -> Result<Option<String>, String> {
     let steps = &crate::rewards::tables::tables().quests;
     let starter = starter_line(s.class_type);
@@ -528,7 +534,14 @@ pub fn advance(s: &mut Snapshot, activity: u16, missions: bool, template: &[u8])
         .collect();
     let mut notes = Vec::new();
     for (line, instance, step) in ended {
-        notes.push(swap(s, line, instance, step, template)?);
+        let mut after = s.clone();
+        notes.push(swap(&mut after, line, instance, step, template)?);
+        let element = |c| super::packages::at_level(template, c, 0);
+        if super::bounties::pay(&mut after, &own_rewards(line, step), store_io::curves().as_ref(), &element, &mut notes) {
+            *s = after;
+        } else {
+            notes.push("no room for the reward: the step stays".into());
+        }
     }
     settle(s, template, &mut notes);
     Ok((!notes.is_empty()).then(|| notes.join("; ")))
@@ -548,9 +561,9 @@ pub(super) fn upgraded(s: &mut Snapshot, weapon: u32, template: &[u8]) -> String
     notes.iter().map(|n| format!("; {n}")).collect()
 }
 
-/// How many quest steps name `activity`.
+/// The most items the quest steps that name `activity` can give: the next step each, and their own rewards.
 fn ended_by(activity: u16) -> usize {
-    quests().missions.values().filter(|m| m.contains(&activity)).count()
+    quests().missions.iter().filter(|(_, m)| m.contains(&activity)).map(|(k, _)| 1 + own_rewards(k.0, k.1).len()).sum()
 }
 
 fn has_next(line: u32, step: u32) -> bool {
@@ -577,10 +590,15 @@ pub(super) fn turn_in_offers(vendor: u8, a: i16, sale: i32) -> bool {
     quests().turn_ins.get(&(vendor, a)).is_some_and(|t| if t.3.is_empty() { sale == -1 } else { t.3.contains(&sale) })
 }
 
+/// Whether a quest step's turn-in gives this sale as its reward.
+pub(crate) fn is_reward(vendor: u8, sale: u16) -> bool {
+    quests().turn_ins.iter().any(|(k, t)| k.0 == vendor && t.3.contains(&i32::from(sale)))
+}
+
 /// A vendor's turn-in of a held step: its conditions checked, the step swapped, its rewards paid with
-/// `gifts` (what the sale taken holds: content, amount) and its completion recorded. A step several
+/// `gifts` (what the sale taken holds: content, amount, level shown) and its completion recorded. A step several
 /// vendors turn in is swapped at the last visit. `Ok(None)`: the interaction turns in nothing held.
-pub fn turn_in(s: &mut Snapshot, vendor: u8, a: i16, gifts: &[(u16, u32)], template: &[u8]) -> Result<Option<String>, Refusal> {
+pub fn turn_in(s: &mut Snapshot, vendor: u8, a: i16, gifts: &[(u16, u32, i32)], template: &[u8]) -> Result<Option<String>, Refusal> {
     let Some(&(line, step, conditions, _, objective)) = quests().turn_ins.get(&(vendor, a)) else { return Ok(None) };
     let Some((instance, _)) = held_line(s, line).filter(|h| h.1 == step) else { return Ok(None) };
     if let Some(c) = unmet(conditions, s) {
@@ -619,8 +637,9 @@ pub fn turn_in(s: &mut Snapshot, vendor: u8, a: i16, gifts: &[(u16, u32)], templ
     // An instanced reward of the step's own list is given whatever its amount: not twice.
     let own = rewards.clone();
     let instanced = |c: u16| super::talents::item_def(c).is_some_and(|d| d.instanced);
-    rewards.extend(gifts.iter().filter(|g| !own.iter().any(|r| r.0 == g.0 && (r.1 > 0 || instanced(g.0)))));
-    if !super::bounties::pay(&mut after, &rewards, store_io::curves().as_ref(), template, &mut notes) {
+    rewards.extend(gifts.iter().filter(|g| !own.iter().any(|r| r.0 == g.0 && (r.1 > 0 || instanced(g.0)))).map(|g| (g.0, g.1)));
+    let shown = |c: u16| gifts.iter().find(|g| g.0 == c).map_or(0, |g| g.2);
+    if !super::bounties::pay(&mut after, &rewards, store_io::curves().as_ref(), &|c| super::packages::at_level(template, c, shown(c)), &mut notes) {
         return Err(Refusal::new(Status::NoRoom, notes.join("; ")));
     }
     settle(&mut after, template, &mut notes);
@@ -1203,6 +1222,20 @@ mod tests {
     }
 
     #[test]
+    fn a_quest_taken_at_one_vendor_can_be_turned_in_at_the_next_at_once() {
+        with_knobs(|| {
+            let line = 0x9219_0b3d; // A Broken Will: vendor 30 gives it, Lord Shaxx (21) takes its first step
+            let mut s = as_class(1);
+            crate::investment::packages::interact(&mut s, 30, 39, 0, -1, &T).unwrap();
+            assert_eq!(held_line(&s, line).unwrap().1, 0);
+            let at = PROFILE_VALUES + 4 * quests().slots[&line];
+            assert_eq!(s.profile[at..at + 4], 100i32.to_le_bytes(), "the client reads the line's value here");
+            turn_in(&mut s, 21, 21, &[], &T).unwrap().unwrap();
+            assert_eq!(held_line(&s, line).unwrap().1, 1);
+        });
+    }
+
+    #[test]
     fn a_turn_in_of_the_last_step_leaves_nothing_held() {
         let _env = crate::ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let ((vendor, a), line, step) = other_line(false);
@@ -1360,6 +1393,23 @@ mod tests {
     }
 
     #[test]
+    fn a_mission_step_pays_its_own_reward_once() {
+        const MALOK: (u32, u32) = (0xbbe6_286a, 3);
+        with_knobs(|| {
+            let mut s = as_class(0);
+            crate::investment::snapshot::tests::with_instance(&mut s, line_step(MALOK.0, MALOK.1).unwrap(), 0x779, vec![0; el::BYTES]);
+            s.completions.insert(340);
+            assert_eq!(next_open(&s, MALOK.0, MALOK.1), MALOK.1, "played again for the sword");
+            s.minted = (0x9001..0x9010).collect();
+            advance(&mut s, 340, true, &T).unwrap().unwrap();
+            let sword = own_rewards(MALOK.0, MALOK.1)[0].0;
+            assert_eq!((held_line(&s, MALOK.0).unwrap().1, s.instances_of(sword).len()), (4, 1));
+            advance(&mut s, 340, true, &T).unwrap();
+            assert_eq!(s.instances_of(sword).len(), 1);
+        });
+    }
+
+    #[test]
     fn one_strike_moves_on_every_quest_that_names_it() {
         let _env = crate::ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let saber = 72;
@@ -1411,9 +1461,6 @@ mod tests {
             // Ending a line's last step would leave nothing held, and the vendor would offer the line again.
             assert!(line_step(line, step).is_ok() && has_next(line, step), "{line:#x} step {step}");
             assert!(!activities.is_empty(), "{line:#x} step {step}");
-            let content = line_step(line, step).unwrap();
-            let paid = crate::tables::tables().bounties.get(&content).is_some_and(|b| b.rewards.iter().any(|r| r.1 > 0));
-            assert!(!paid, "{line:#x} step {step} lists a real reward, which `advance` does not pay");
         }
     }
 

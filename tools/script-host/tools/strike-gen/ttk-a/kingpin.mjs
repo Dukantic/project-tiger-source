@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 import { loadWorld, Bundle, L, HDR, OUT, write, wrapComment } from "./lib.mjs";
 import { esus, root, mission, encounter, deviceOrders } from "./common.mjs";
+import { flights } from "../ships.mjs";
 const BS = String.fromCharCode(92);
 const W = "strike_kingpin";
 const world = loadWorld(W);
@@ -41,9 +42,11 @@ device lock_device
 write(`${OUT}/${W}/es/${W}/${W}_miasma.esu`, HDR + `#
 # es${BS}${W}${BS}${W}_miasma.esu
 #
-` + wrapComment(`The groups that come to Malok's help (rows pf_miasma.sq_polyp_stage2[0..2] and sq_polyp_stage3[0..2] of the reactor bundle, of the prefab that holds the blights). Which step of the fight each belongs to is read from its name. No order is written here: the host's table of nearest orders has one for each (ours too). The rest of the prefab is not written. Our name for the class.`) + `
+` + wrapComment(`The groups that come to Malok's help (rows pf_miasma.sq_polyp_stage2[0..2], sq_polyp_stage3[0..2], sq_polyp_troll[0..2] and sq_polyp_ripper[0..2] of the reactor bundle, of the prefab that holds the blights). Which step of the fight the stage groups belong to is read from their names; that the trolls and rippers are the ones he calls in between is ours. No order is written here: the host's table of nearest orders has one for each (ours too). The rest of the prefab is not written. Our name for the class.`) + `
 static_array<squad, 3> sq_polyp_stage2
 static_array<squad, 3> sq_polyp_stage3
+static_array<squad, 3> sq_polyp_troll
+static_array<squad, 3> sq_polyp_ripper
 
 def stage2():
     for sq in sq_polyp_stage2:
@@ -52,6 +55,10 @@ def stage2():
 def stage3():
     for sq in sq_polyp_stage3:
         sq.place()
+
+def call(i):
+    sq_polyp_troll[i].place()
+    sq_polyp_ripper[i].place()
 `);
 
 { // lower citadel
@@ -115,14 +122,15 @@ ${deviceOrders({ open_reactor_door: [["d_reactor_door", 1]] })}`);
   const goliath = B.sq("sq_goliath");
   const tank = B.pick(2, "sq_goliath__tank")[0];
   const harv = B.sq("sq_harvester", "sq_harvester_tank");
+  const flown = flights({ rows: B.byName, member: (n) => B.one(n), decl: (_type, n) => B.one(n) }, 0xa773c623, harv);
   const boss = B.sq("sq_boss");
   const knight = B.pick(2, "sq_boss__knight")[0];
   B.one("pt_boss_intro");
   const doorLocks = [0, 1, 2, 3].map((i) => `d_door_lock[${i}]`);
   for (const d of ["d_outer_door", "d_inner_door", ...doorLocks]) B.one(d);
   const locksAt = (position) => [0, 1, 2].map((i) => [`lock[${i}].lock_device`, position]);
-  encounter(W, "strike_kingpin_wormway", `"strike_kingpin_wormway"`, `The wormway: the encounter of scan_wormway and locked_wormway, in the bundle strike_kingpin_wormway (group id 0xa773c623, slice set 112, region wormway). The thrall waves (the six thralls, the eight floor thralls and eight ceiling thralls), the exploders and the door ogre, the six upper anchors and the four shriekers, the Cabal drop, phalanx and gladiator squads with the upper, floor and psion squads, the goliath tank and the two harvesters, and the knight boss at the boss volume (pt_boss_intro). The objectives of the bundle are obj_wormway, obj_cabal and obj_taken, which are the phases' first three rounds here; which squad answers which objective, and putting the boss in the locked_wormway phase, are ours. Not written: the cheese guards (sq_harvester_cheese, sq_cabal_cheese, sq_cheese_gladiator, which read as protection against skipping the fight), the eight Taken polyp squads and the blight prefabs, the floor and ceiling thrall spawn machines, the cabal turret and doodad prefabs, the locks and keys, the monitors and the kill volume. The doors and the lock devices are ordered at the moments one run of the live capture has them: the outer door and the lock doors as the strike starts, the locks' devices at 0.1 and the last three lock doors open as the scan objective is shown, the inner door shut as the strike starts and open as the beacon and scan phase starts (inferred: the capture opens it during the scan, and the earliest moment shuts nobody out). The capture opens each lock's device to 1 as the party uses that lock; the locks are not written here, so all three go to 1 when our scan is done (inferred). One run of the live capture shuts the inner door again as the party leaves, and opens it two seconds later; the shutting is not written, so that nobody is shut out.`,
-    B.decls().replace(/^/, "bool floor_done = false\nbool scan_done = false\nbool cabal_done = false\nbool goliath_done = false\nbool boss_done = false\n") + "static_array<strike_kingpin_lock, 3> lock\n", `
+  encounter(W, "strike_kingpin_wormway", `"strike_kingpin_wormway"`, `The wormway: the encounter of scan_wormway and locked_wormway, in the bundle strike_kingpin_wormway (group id 0xa773c623, slice set 112, region wormway). The thrall waves (the six thralls, the eight floor thralls and eight ceiling thralls), the exploders and the door ogre, the six upper anchors and the four shriekers, the Cabal drop, phalanx and gladiator squads with the upper, floor and psion squads, the goliath tank and the two harvesters, and the knight boss at the boss volume (pt_boss_intro). The two harvesters fly in, wait and leave (ships.mjs). The objectives of the bundle are obj_wormway, obj_cabal and obj_taken, which are the phases' first three rounds here; which squad answers which objective, and putting the boss in the locked_wormway phase, are ours. Not written: the cheese guards (sq_harvester_cheese, sq_cabal_cheese, sq_cheese_gladiator, which read as protection against skipping the fight), the eight Taken polyp squads and the blight prefabs, the floor and ceiling thrall spawn machines, the cabal turret and doodad prefabs, the locks and keys, the monitors and the kill volume. The doors and the lock devices are ordered at the moments one run of the live capture has them: the outer door and the lock doors as the strike starts, the locks' devices at 0.1 and the last three lock doors open as the scan objective is shown, the inner door shut as the strike starts and open as the beacon and scan phase starts (inferred: the capture opens it during the scan, and the earliest moment shuts nobody out). The capture opens each lock's device to 1 as the party uses that lock; the locks are not written here, so all three go to 1 when our scan is done (inferred). One run of the live capture shuts the inner door again as the party leaves, and opens it two seconds later; the shutting is not written, so that nobody is shut out.`,
+    B.decls().replace(/^/, "bool floor_done = false\nbool scan_done = false\nbool cabal_done = false\nbool goliath_done = false\nbool boss_done = false\n") + "static_array<strike_kingpin_lock, 3> lock\nc_command_script __cs\n", `
 def begin_floor():
     sc_floor.wake()
 
@@ -164,10 +172,11 @@ def begin_goliath():
 
 script sc_goliath():
     place_group(${L(goliath)})
-    place_group(${L(harv)})
-    wait_fall(${tank})
+${harv.map((n) => `    sc_fly_${n}.wake()\n`).join("")}    wait_fall(${tank})
     sleep_until(group_dead(${L(harv)}))
     goliath_done = true
+
+${flown.trimEnd()}
 
 def goliath_dead():
     return goliath_done
@@ -203,7 +212,7 @@ ${deviceOrders({
   B.one("pt_enter_bubble");
   const capacitors = ["d_capacitor[0]", "d_capacitor[1]"];
   for (const d of ["d_darkness_door", "d_centerpiece", ...capacitors]) B.one(d);
-  encounter(W, "strike_kingpin_reactor", `"strike_kingpin_reactor"`, `The reactor: the encounter of outer_reactor and boss_reactor, in the bundle strike_kingpin_reactor (group id 0x41a5545b, slice set 72, region reactor). The outer beasts and rings at the bubble volume (pt_enter_bubble) and the trolls after them (the goop trigger pt_outer_goop has no volume row and is not used), the worshipers, the boss's skivers and the boss (sq_kingpin_boss, with its knight actor). Authored from the row names (the bundle's objectives are obj_reactor and the miasma prefab's obj_blights); which squads belong to the destroy-the-blight objective and which to the boss is ours. The six groups pf_miasma.sq_polyp_stage2 and _stage3 come as the boss's health falls (${W}_miasma.esu). Not written: the rest of the miasma prefab (about a hundred rows: its other squads, its blight floors, fences and status volumes), the initial and outer blight prefabs, the six capacitor monitors and volumes, the encounter starter, the ammo crates, the kill volumes and the Taken effect object. The darkness door, the centrepiece and the two capacitor devices are ordered at the moments one run of the live capture has them: at rest on the way to the boss, the door open and the capacitors at 0.75 as the blight objective is shown, and the centrepiece to 1 after the boss (inferred: nothing the capture shows starts it).`,
+  encounter(W, "strike_kingpin_reactor", `"strike_kingpin_reactor"`, `The reactor: the encounter of outer_reactor and boss_reactor, in the bundle strike_kingpin_reactor (group id 0x41a5545b, slice set 72, region reactor). The outer beasts and rings at the bubble volume (pt_enter_bubble) and the trolls after them (the goop trigger pt_outer_goop has no volume row and is not used), the worshipers, the boss's skivers and the boss (sq_kingpin_boss, with its knight actor). Authored from the row names (the bundle's objectives are obj_reactor and the miasma prefab's obj_blights); which squads belong to the destroy-the-blight objective and which to the boss is ours. The six groups pf_miasma.sq_polyp_stage2 and _stage3 come as the boss's health falls, and sq_polyp_troll and _ripper in between, when he calls (${W}_miasma.esu). Not written: the rest of the miasma prefab (about a hundred rows: its other squads, its blight floors, fences and status volumes), the initial and outer blight prefabs, the six capacitor monitors and volumes, the encounter starter, the ammo crates, the kill volumes and the Taken effect object. The darkness door, the centrepiece and the two capacitor devices are ordered at the moments one run of the live capture has them: at rest on the way to the boss, the door open and the capacitors at 0.75 as the blight objective is shown, and the centrepiece to 1 after the boss (inferred: nothing the capture shows starts it).`,
     B.decls().replace(/^/, "bool outer_done = false\nbool blight_done = false\nbool boss_done = false\n") + "strike_kingpin_miasma pf_miasma\n", `
 def begin_outer():
     sc_outer.wake()
@@ -235,6 +244,7 @@ script sc_boss():
     fight(${L(skivers)})
     place_group(${L(boss)})
     sc_stages.wake()
+    sc_calls.wake()
     wait_fall(${knight})
     boss_done = true
 
@@ -248,6 +258,15 @@ script sc_stages():
     sleep_until(${knight}.get_health_fraction() <= 0.33 or boss_done)
     if not boss_done:
         pf_miasma.stage3()
+
+# Footage of the original: between those two changes the game keeps saying that he orders his minions to help him, about every 50 s, and more
+# Taken come. The time and the three calls are ours (a pair of squads each, as many as the bundle has); no wait of the strike is on them.
+script sc_calls():
+    sleep_until_timeout(${knight}.is_alive(), 30)  # open value: ours, as in wait_fall
+    for i in [0, 1, 2]:
+        sleep_until_timeout(boss_done, 50)
+        if not boss_done:
+            pf_miasma.call(i)
 
 def boss_dead():
     return boss_done

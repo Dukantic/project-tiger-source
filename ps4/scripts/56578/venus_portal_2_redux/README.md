@@ -87,8 +87,11 @@ Replay (script seconds, from the test): `phase_dock_goto_redux` begins at 23, `p
 
 ## Not written (open items)
 
-- The Vex variants of every room, the Vex tokens, the skiffs' flight and the cheese-skiff volume, the AI objectives,
+- The Vex variants of every room, the Vex tokens, the cheese-skiff volume, the AI objectives,
   the squad groups (the rows list no children), the props (mines, polyps, stains, candy objects), the kill volumes.
+- What the two skiffs bring (`sq_skiff01`, `sq_skiff02`): they fly in, wait and leave (the flight of
+  `tools/script-host/tools/strike-gen/ships.mjs`). From the content: the ways and their markers. Inferred from the names:
+  which way is whose. Ours: the 12 s wait and at most 40 s for a flight.
 - Everything the base README lists as not written.
 
 ## Run it
@@ -111,6 +114,15 @@ node --test test/strikes_redux_com01.test.mjs     # in tools/script-host; the re
 - Open, not seen: a squad re-placed after a hard wipe at the same count may not be re-reported by the client; a never-carried squad would then hold.
 - Open, not changed: footage of the original shows a mission-end countdown of about 30 s after the complete banner (one observation); ours waits 3 s before set_activity_complete().
 - Every wait writes a line when it starts and one naming what released it. The 3 s, 60 s and 60 s, the boss and transport rules and the carry-on itself are open values of ours. No clock ends a fight in which something still happens; the 180 s idle release above is the one time limit on a squad. A squad of this world that the scripts wait on in another way (a hand-written wait) is not covered. Offline results only: nothing here says how it plays in game.
+
+## Waypoints
+
+Where an objective has no navigation point row of its own, the phase scripts set its waypoint from another point row of
+the phase, as listed in `tools/script-host/tools/strike-gen/markers.mjs`. For this strike all of them are ours, by analogy:
+the names match, or it is the phase's only point. Not seen in game.
+
+The steps for the Taken Archon show the Archon's point (ours: same coffin, same phase). `pf_kill_taken` shows none: its
+phase has one point for two objectives, and nothing says it is this one's too.
 
 ## A party already past the spot (ours)
 

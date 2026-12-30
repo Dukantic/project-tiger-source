@@ -310,7 +310,7 @@ def o4b_destroyed():
     {
       bundle: TANK,
       id: 0x51f665ba,
-      header: `The road's tank: in the bundle 0x51f665ba (no name found for it), served by one run of the live capture from the start until slice 72 is entered. Written: the tank (sq_tank) and the dropship tank (sq_dropship_tank). Not written: the ambient squad prefabs (amb_smpl_*, each a squad, an objective, a monitor and a volume), the skiff passenger, the placed object and its filter. Authored from the row names.`,
+      header: `The road's tank: in the bundle 0x51f665ba (no name found for it), served by one run of the live capture from the start until slice 72 is entered. Written: the tank (sq_tank) and the tank's skiff (sq_dropship_tank), which flies in, waits and leaves (ships.mjs). Not written: the ambient squad prefabs (amb_smpl_*, each a squad, an objective, a monitor and a volume), the skiff passenger, the placed object and its filter. Authored from the row names.`,
       body(e) {
         return `def place_tank():
     ${e.P("sq_tank", "sq_dropship_tank")}`;
@@ -366,6 +366,7 @@ ${play("s05")}`;
         place_cages()
         obj_m2_o2b_placement._objects[0].create()
         obj_m2_o2b_placement._objects[0].set_device_position(1)
+        obj_m2_o2b_placement._objects[1].set_object_place(1)
         obj_m2_o2b_placement._objects[1].create()
         obj_m2_o2b_placement._objects[1].set_device_position(1)
         o_m02_antenna1_cage.set_device_position(1)
@@ -377,6 +378,8 @@ def place_cages():
 
 def arm_arrays():
     began = true
+    # content gives both objects the same two places, one at each amplifier: without this both stand at the first (which object takes which place is ours, by their numbers)
+    obj_m2_o2b_placement._objects[1].set_object_place(1)
     obj_m2_o2b_placement.arm()
     sc_array0.wake()
     sc_array1.wake()

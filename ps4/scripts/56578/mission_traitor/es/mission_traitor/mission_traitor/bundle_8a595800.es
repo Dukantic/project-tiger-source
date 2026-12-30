@@ -8,8 +8,10 @@
 # begin_boss() runs the boss from one table (boss and cloud, the servitors' new task, the escorts,
 # the shanks). The boss counts as taken once his health is under a twentieth and, unless
 # D1_SCRIPTS_SKOLAS_CAPTURE is enabled, his squad has fallen. With capture enabled the 56578
-# performance starts at that health threshold. Not written: the boss's two stages, the stand-down
-# after the capture, the mid platform's cloud, the skiffs' flights, the captain's squads.
+# performance starts at that health threshold and the Awoken ship comes with it (the moment is
+# ours, see the class). Not written: the boss's two stages, the stand-down after the capture, the
+# mid platform's cloud, the flights of the other three skiffs (the boss's two fly in, wait and
+# leave: ships.mjs), the captain's squads.
 
 @activity_bundle(0x8a595800)
 bool boss_captured = false
@@ -38,6 +40,14 @@ squad cloud_bend_squad
 squad cloud_end_squad
 squad_member sq_boss__ultra_captain
 performance boss_capture_performance
+squad_member sq_boss_skiff01__skiff
+control_point_set cps_enter_boss_skiff01
+control_point_set cps_exit_boss_skiff01
+squad_member sq_boss_skiff02__skiff
+control_point_set cps_enter_boss_skiff02
+control_point_set cps_exit_boss_skiff02
+mission_traitor_escort awoken_escort_prefab
+c_command_script __cs
 mission_traitor_squadwait cw_0
 
 # The wait on a squad (ours, see mission_traitor_squadwait.esu): a squad named in a squads_dead() list has a wait instance; any other squad keeps the plain count.
@@ -160,6 +170,8 @@ def begin_boss():
     begin_boss_0.wake()
     begin_boss_1.wake()
     begin_boss_2.wake()
+    begin_boss_3.wake()
+    begin_boss_4.wake()
 
 script begin_boss_0():
     cloud_end_squad.set_objective(obj_tower_m09)
@@ -174,10 +186,10 @@ script begin_boss_0():
     sq_servitor02.set_task("0xA21CB91C")
     sq_boss_skiff01.set_objective(obj_tower_m09)
     sq_boss_skiff01.set_task("0x2DD82C3D")
-    sq_boss_skiff01.place()
+    sc_fly_sq_boss_skiff01.wake()
     sq_boss_skiff02.set_objective(obj_tower_m09)
     sq_boss_skiff02.set_task("0x2DD82C3D")
-    sq_boss_skiff02.place()
+    sc_fly_sq_boss_skiff02.wake()
     sleep(7)
     sq_shanks_top.set_objective(obj_tower_m09)
     sq_shanks_top.set_task("0x3995B69E")
@@ -185,6 +197,7 @@ script begin_boss_0():
     sleep_until(sq_boss__ultra_captain.get_health_fraction() < 0.05)
     if sq_boss.capture_enabled():
         boss_capture_performance.start_performance("0xEF912B79")
+        awoken_escort_prefab.arrive()  # the moment is ours
     else:
         sleep_until(squads_dead([sq_boss], []))
     boss_captured = true
@@ -199,18 +212,94 @@ script begin_boss_1():
     sq_boss_adds01.set_objective(obj_tower_m09)
     sq_boss_adds01.set_task("0x832E5E40")
     sq_boss_adds01.place()
+    sleep(83)
+    if not boss_captured:
+        sq_boss_adds01.respawn()
+    sleep(90)
+    if not boss_captured:
+        sq_boss_adds01.respawn()
 
 script begin_boss_2():
     sleep(14)
     sq_boss_adds02.set_objective(obj_tower_m09)
     sq_boss_adds02.set_task("0x832E5E40")
     sq_boss_adds02.place()
+    sleep(83)
+    if not boss_captured:
+        sq_boss_adds02.respawn()
+    sleep(90)
+    if not boss_captured:
+        sq_boss_adds02.respawn()
+
+script begin_boss_3():
+    sleep(14)
+    while not boss_captured:
+        sleep(17)
+        if not boss_captured and sq_shanks_top.was_reported_alive() and sq_shanks_top.alive_count() == 0:
+            sq_shanks_top.respawn()
+
+script begin_boss_4():
+    sleep(32)
+    sq_shanks_mid.set_objective(obj_tower_m09)
+    sq_shanks_mid.set_task("0x832E5E40")
+    sq_shanks_mid.place()
+    while not boss_captured:
+        sleep(17)
+        if not boss_captured and sq_shanks_mid.was_reported_alive() and sq_shanks_mid.alive_count() == 0:
+            sq_shanks_mid.respawn()
 
 def is_boss_captured():
     return boss_captured
 
 def uses_capture():
     return sq_boss.capture_enabled()
+
+# The ships (ours: ships.mjs): in, their squads out, off again.
+script sc_fly_sq_boss_skiff01():
+    carry_mark(sq_boss_skiff01)
+    sq_boss_skiff01__skiff.place()
+    __cs.clear()
+    __cs.snap_to(cps_enter_boss_skiff01, 0)
+    __cs.ability("dropship", "enter_45")
+    __cs.move_to(cps_enter_boss_skiff01, 1, true)
+    __cs.set_channel_scalar("doors", 1)
+    sq_boss_skiff01__skiff.execute(__cs)
+    sleep(2)
+    sleep_until_timeout(sq_boss_skiff01__skiff.get_command_script_state() != e_command_script_state.executing, 40)
+    sleep(12)  # ours: which squads it brings is not known, they are placed as before
+    __cs.clear()
+    __cs.set_channel_scalar("doors", 0)
+    __cs.move_to(cps_exit_boss_skiff01, 0, false)
+    __cs.move_to(cps_exit_boss_skiff01, 1, false)
+    __cs.ability("dropship", "exit_25")
+    sq_boss_skiff01__skiff.execute(__cs)
+    sleep(2)
+    sleep_until_timeout(sq_boss_skiff01__skiff.get_command_script_state() != e_command_script_state.executing, 40)
+    sq_boss_skiff01__skiff.remove()
+
+script sc_fly_sq_boss_skiff02():
+    carry_mark(sq_boss_skiff02)
+    sq_boss_skiff02__skiff.place()
+    __cs.clear()
+    __cs.snap_to(cps_enter_boss_skiff02, 0)
+    __cs.ability("dropship", "enter_45")
+    __cs.move_to(cps_enter_boss_skiff02, 1, true)
+    __cs.set_channel_scalar("doors", 1)
+    sq_boss_skiff02__skiff.execute(__cs)
+    sleep(2)
+    sleep_until_timeout(sq_boss_skiff02__skiff.get_command_script_state() != e_command_script_state.executing, 40)
+    sleep(12)  # ours: which squads it brings is not known, they are placed as before
+    __cs.clear()
+    __cs.set_channel_scalar("doors", 0)
+    __cs.move_to(cps_exit_boss_skiff02, 0, false)
+    __cs.move_to(cps_exit_boss_skiff02, 1, false)
+    __cs.move_to(cps_exit_boss_skiff02, 2, false)
+    __cs.move_to(cps_exit_boss_skiff02, 3, false)
+    __cs.ability("dropship", "exit_25")
+    sq_boss_skiff02__skiff.execute(__cs)
+    sleep(2)
+    sleep_until_timeout(sq_boss_skiff02__skiff.get_command_script_state() != e_command_script_state.executing, 40)
+    sq_boss_skiff02__skiff.remove()
 
 # objects a recording of the original has from the moment the area loads: made when it first does
 def make_area():

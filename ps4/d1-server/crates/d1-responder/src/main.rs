@@ -1754,9 +1754,15 @@ impl SelectState {
     /// The client sent 504 (`login_character`, cross on a card): release the profile on the next
     /// echo, if there is something to release.
     fn on_504(&mut self) {
-        if self.pending && self.family4_full_span.is_some() {
+        if self.withholds() {
             self.select_due = true;
         }
+    }
+
+    /// The profile is withheld right now: any push that carries it (a mission's item handed out at sign-on) would end the
+    /// select in front of the player and leave them in orbit with an empty Director. It waits for the release.
+    fn withholds(&self) -> bool {
+        self.pending && self.family4_full_span.is_some()
     }
 
     /// A 501 was answered: creation delivers the full baseline, so there is no select left to pass.
@@ -2615,7 +2621,7 @@ fn build_family_body_inner(family: u32, acct: u64, chr: u64, probe: &str) -> Vec
                                                                             }
                                                                             // A store item filled here is stored filled too, so the 801/802
                                                                             // handlers read the grid the client was served.
-                                                                            let before = (name == "player store" && rewards::item_instance::grids_on_serve()).then(|| raw.clone());
+                                                                            let before = (name == "player store" && (rewards::item_instance::grids_on_serve() || rewards::item_instance::without_artifact_grid(&raw).is_some())).then(|| raw.clone());
                                                                             let raw = content::shared_gear_element(rewards::item_instance::served_with_grid(raw)); // #966
                                                                             if before.is_some_and(|b| b != raw) {
                                                                                 filled.push((key, raw.clone()));
@@ -3532,6 +3538,7 @@ const KNOBS: &[(&str, &str, &str)] = &[
     ("D1_ROSTER_CARDS_PROFILE_SOID", "<unset>", "1 = serve the roster cards (peer view 0/1, roster card 2/1) under the character's profile SOID, with the contacts linked to it, and push an equip's peer card under it too. The character screen's nameplate looked the peer view up by the profile SOID and found nothing under the fixtures' link key. Based on one observation (10 Dec), unverified in game. Needs D1_EBOOT and the player store. Unset/0 = cards as stored, as before"),
     ("D1_CHARACTER_USER_DATA", "<unset>", "1 = keep the character user data the client saves with investment 702 (what the inventory remembers, such as the items already looked at; player store) and write it into the profile's field [7] at sign-in. Needs D1_EBOOT and the player store. Unset/0 = off, as before"),
     ("D1_COLLECTIONS", "<unset>", "1 = the account says which items its Guardians ever held, at sign-in and as something new is found, so the collections in the Tower (Exotic blueprints, emblems, shaders, ships, vehicles) show them (#2083; ps4/fixtures/56578/items/item-acquired-flags.tsv). The store remembers them either way. Needs D1_STORE=1 and D1_EBOOT. Unset/0 = off"),
+    ("D1_PROFILE_UNLOCKS", "<unset>", "1 = the character's profile carries the 20 fixed unlock flags only the Director's cards read (of D1_UNLOCK_FLAGS, in its own list), so the 50 places of the 503/205 list are left to the missions D1_STORY_FRONTIER opens. Needs the player store. Unset/0 = off: a Guardian of level 34 and up misses up to twelve missions in the Director"),
     ("D1_ACCOUNT_USER_DATA", "<unset>", "1 = keep the account user data the client saves with investment 701 (the Settings choices; player store, else session memory per account) and serve it back in the account's field [5] at sign-in and on account pushes. Needs D1_EBOOT. Unset/0 = off, as before"),
     ("D1_ORBIT_DESTINATION", "2468353467", "last_orbited_destination; 0 = unset"),
     ("D1_PUSH_CHARACTER", "1", "push the character family at the trigger"),
@@ -3631,7 +3638,7 @@ const KNOBS: &[(&str, &str, &str)] = &[
     ("D1_STORE_SAVE_SECS", "300", "💾 the periodic save (important events save at once)"),
     ("D1_CREATE_IF_NEW", "<unset>", "💾 with D1_STORE=1 and a non-zero D1_CHARACTER_SOID: creation is offered only while the record has no created Guardian; the 501 returns D1_CHARACTER_SOID and marks it created (saved at once); later sign-ons serve it and never offer creation or rewrite its creation record. Unset, empty and 0 are off. D1_STORE_CONTROL `start-over` removes the characters so creation is offered again"),
     ("D1_STORE_CONTROL", "<unset>", "💾 a command file the store polls: activity N | xp N | complete N | checkpoint N STEP | checkpoint N - | lockout N ENCOUNTER week=W | grant CHARACTER HASH OUTCOME (D1_REWARDS=1) | handoff CHARACTER N | completed CHARACTER HASH [aside] | started CHARACTER HASH | ended CHARACTER HASH | subclass CHARACTER HASH (its subclass quest mission is past the film that gives the subclass) | reputation NAME N | give ITEM_HASH [QTY] (an item into the inventory at no cost, delivered as a purchase is; needs D1_VENDOR_SALES) | transfer 0xINSTANCE to-vault|from-vault, or CONTENT and [QTY] for a stack (the same rules as the game's own move; needs D1_VENDOR_SALES) | objective ITEM_HASH SLOT VALUE (a held bounty's or quest step's count, pushed with its item) | start-over (D1_CREATE_IF_NEW: remove every character, offer creation again) | unlock +N -N; the store writes <file>.state.json back"),
-    ("D1_KILL_XP", "<unset>", "XP per enemy kill, pushed at once to the character and its equipped items (grid.xp_share): the activity host writes a `kill CHARACTER [count=N]` line for each kill report of a PvE client (needs D1_REWARDS, D1_STORE, D1_STORE_CONTROL), the store pays N x this. Unset, empty or 0 = off; above 10000 is refused. 20 is a stand-in (kill.xp): the commonest amount of six live captures"),
+    ("D1_KILL_XP", "<unset>", "The XP a kill pays whose report names no kind of enemy (20: the commonest amount of six live captures); any other kill pays by its enemy (data/social/kill-xp.tsv) and by how far the Guardian is above the activity's level, the armour and weapons always in full, a raid's nothing; pushed at once to the character and its equipped items (grid.xp_share): the activity host writes a `kill CHARACTER [count=N]` line for each kill report of a PvE client (needs D1_REWARDS, D1_STORE, D1_STORE_CONTROL), the store pays each. Unset, empty or 0 = off; above 10000 is refused"),
     ("D1_ENEMY_DROPS", "<unset>", "1 = an enemy kill can leave an engram where the enemy died (44 Rare and 2 Legendary in 2,046 kills, counted in live sessions; at level 15 or below they are all Uncommon), and walking onto it puts it in the inventory: the activity host writes a `drop CHARACTER SERIAL ID` line for each kill of the player whose client reported it, the responder keeps a pending-loot record in the profile and gives the item on the 601 claim (needs D1_REWARDS, D1_STORE, D1_STORE_CONTROL, D1_VENDOR_ITEM_TEMPLATE, D1_PROFILE_PUSH_FILE; step-driven missions and patrol also need D1_AH_STEP_KILLS=1). Unclaimed drops are cleared at sign-on, and so is one picked up with no engram slot free (no Postmaster yet). all = lab only: every such kill drops a Rare engram. Unset/0 = off. The drop, the pickup and the decode were seen in the game with `all` on 24 Dec 2026 (56578, This PC)"),
     ("D1_BOUNTY_COUNTS", "0", "1 = what a player does counts on the held bounties and quest steps that ask for it (#1228, #1403; the list is data/social/objective-counts.tsv: kills and patrols on a planet, strike and story playlists, Nightfalls, Crucible results); a quest step whose counts are full ends by itself unless a vendor takes it in; needs D1_STORE=1 and D1_REWARDS=1, kills also D1_KILL_XP, places D1_ROSTER_ACTIVITY=1; Private Matches count too"),
     ("D1_REFUND_WINDOW", "<1800; with D1_STORE=1 the manifest's>", "seconds a refundable vendor purchase stays refundable (the length only: with D1_STORE=1 the manifest says which, Eververse/Silver Dust items, 900 by default; with it off every purchase; the same with D1_SOCIAL on and off)"),
@@ -4559,6 +4566,7 @@ async fn main() -> Result<()> {
                                                     && family4_version.is_some()
                                                     && conv.is_idle()
                                                     && players::is_primary(conn_index, PRIMARY_BAP_CONNECTION.load(Ordering::SeqCst))
+                                                    && !select.withholds()
                                                     && player_store::push_waiting()
                                                 {
                                                     if let Some((key, nonces)) = chan.as_mut() {
@@ -6452,7 +6460,9 @@ async fn main() -> Result<()> {
                                                                 && (inner_type == Some(d1_bap::TYPE_ECHO_REQUEST) || investment_104)
                                                                 && family4_version.is_some()
                                                             {
-                                                                deliver_pushes(&mut sock, key, nonces, &mut conv, &mut server_seq, &mut family4_version).await;
+                                                                if !select.withholds() {
+                                                                    deliver_pushes(&mut sock, key, nonces, &mut conv, &mut server_seq, &mut family4_version).await;
+                                                                }
                                                                 echo_delivered = true;
                                                             }
 
@@ -7764,6 +7774,7 @@ mod character_lifecycle_dispatch_tests {
 
         // 504 -> due -> the next echo's delta is FULL at baseline + 1, with the profile
         assert_eq!(sel.delta(None), None, "nothing before 504");
+        assert!(sel.withholds(), "a push waits");
         sel.on_504();
         let (v, delta) = sel.delta(None).unwrap();
         assert_eq!(v, d1_bap::queuez_span_version(&full).unwrap() + 1);
@@ -7775,7 +7786,7 @@ mod character_lifecycle_dispatch_tests {
         assert_eq!(sel.delta(Some(7)).unwrap().0, 8);
         let kept = sel.finish().unwrap();
         assert_eq!(kept, full, "family4_span is FULL from now on");
-        assert!(!sel.select_due && !sel.pending);
+        assert!(!sel.select_due && !sel.pending && !sel.withholds());
         assert_eq!(sel.delta(None), None);
         // and a later delivery is today's full body
         assert_eq!(build_family_body_sel(d1_bap::QUEUEZ_FAMILY_ACCOUNT, SEL_ACCT, SEL_CHR, "", Some(&mut sel)), full);

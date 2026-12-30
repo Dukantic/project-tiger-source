@@ -87,6 +87,7 @@ The test also checks that every declared member (111 of them) is a row of its bu
 - 180 s: how long the script waits for the use of the mesa console `pf_placement_button` (bundle `77e0c26a`) before it goes on. Ours, so an unreported use never stops the mission.
 - 3 s: the wait before the activity completes. Open value, ours.
 - Which squads each objective counts, which trigger starts which group, and what the buttons do are ours.
+- Two lines on the way to the mesa console, `seq_d_o1_s06` and `s07`, are started when its objective comes up, not when it is done. Their stop is recorded, 1.3 s after the use; the starts are ours: the recording has them as the objective is done. In the content the client holds each back (its mode is "postpone") until a player is in the volume of its name: the mesa up to the console, and the few metres around it. That a held line waits for its place is inferred, and none was heard in game.
 
 ## Not observable (open)
 
@@ -99,7 +100,8 @@ Everything the scripts do about them is ours and labelled so above.
 - The mission's music sequences (the bundle `0x3d68033c`), the alarm and wave announcement sequences and the objectives' own incoming and completion lines beyond waiting on them.
 - The ghost and Minotaur eye objects, the objectives' encounter bindings, nav points and action points.
 - `pt_bubble` of the warbase bundle (it has no volume of its own name there; the other two bubble triggers are declared and not waited on).
-- The invulnerability hop-on `ho_ultra_invuln`, the key prefab's objects (laser, pillar, cable, eye), the boss arena volume, the squad groups, the control points and the filters.
+- The invulnerability hop-on `ho_ultra_invuln`, the key prefab's objects (laser, pillar, cable, eye), the boss arena volume, the squad groups and the filters.
+- What the warbase's three ships bring. `sq_dropship`, `sq_dropship_c1` and `sq_dropship_c2` fly in, wait and leave (`strike-gen/ships.mjs`). From the content: the three ways in and out, each with one marker. Inferred: which way is whose (`cps_colossus_*`, `cps_boss_a_*`, `cps_boss_b_*`: the marker nearest to where the ship appears). Ours: the 12 s wait and at most 40 s for a flight; the squads placed beside them stay on the ground as before.
 - The squads that run does not show change, among them the Rubicon's bunkers, walls, courtyard and drop assault, the gatehouse's exit squads and the warbase's start, snipers and later last-line and pre-boss squads.
 - Checkpoints and rewards: not in the rows.
 

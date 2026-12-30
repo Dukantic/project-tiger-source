@@ -10,8 +10,9 @@
 # variant: the rows hold both and no rule picking one); the plain set is placed, ours. Authored
 # from the row names; the order, and which squad belongs to which volume, are ours. Not written:
 # the three siva turrets with their power nodes, generators and destruction hop-ons, the six
-# tendril clouds, the eighteen bone traps, the ammo drops, the two control-point sets, the kill
-# volumes and the AI objectives (obj_launchtubes_hive and its _alt).
+# tendril clouds, the eighteen bone traps, the ammo drops, the kill volumes and the AI objectives
+# (obj_launchtubes_hive and its _alt). The gateway's Hive ship flies in, waits and leaves
+# (ships.mjs).
 
 @activity_bundle(0x6e792092)
 bool gateway_done = false
@@ -48,6 +49,9 @@ squad sq_tube_obj_hive02
 squad sq_tube_obj_hive03
 squad sq_tube_obj_fallen01
 squad sq_tube_obj_fallen02
+control_point_set cps_enter
+control_point_set cps_exit
+c_command_script __cs
 strike_oyster_squadwait cw_0
 strike_oyster_squadwait cw_1
 strike_oyster_squadwait cw_2
@@ -172,11 +176,11 @@ script carry_clock():
             if idle_after([sq_gateway_turret, sq_gateway_ranged01, sq_gateway_thrall01, sq_gateway_thrall02, sq_gateway_hive_melee, sq_court_hive01, sq_pod_boomer_acolytes, sq_pod_knights, sq_pod_wizard, sq_tube_fallen01, sq_tube_hive01, sq_tube_obj_hive01, sq_tube_obj_hive02, sq_tube_obj_hive03, sq_tube_obj_fallen01, sq_tube_obj_fallen02], []) > 0:
                 cw_1.give_up("sq_gateway_turret", sq_gateway_turret, false)
                 cw_2.give_up("sq_gateway_ranged01", sq_gateway_ranged01, true)
-                cw_3.give_up("sq_gateway_thrall01", sq_gateway_thrall01, true)
+                cw_3.give_up("sq_gateway_thrall01", sq_gateway_thrall01, false)
                 cw_4.give_up("sq_gateway_thrall02", sq_gateway_thrall02, false)
                 cw_5.give_up("sq_gateway_hive_melee", sq_gateway_hive_melee, true)
                 cw_6.give_up("sq_court_hive01", sq_court_hive01, false)
-                cw_7.give_up("sq_pod_boomer_acolytes", sq_pod_boomer_acolytes, true)
+                cw_7.give_up("sq_pod_boomer_acolytes", sq_pod_boomer_acolytes, false)
                 cw_8.give_up("sq_pod_knights", sq_pod_knights, true)
                 cw_9.give_up("sq_pod_wizard", sq_pod_wizard, false)
                 cw_10.give_up("sq_tube_fallen01", sq_tube_fallen01, false)
@@ -208,11 +212,7 @@ script carry_clock():
 def lone(sq):
     if sq == sq_gateway_ranged01:
         return sq.was_reported_alive() and sq.alive_count() > 0
-    if sq == sq_gateway_thrall01:
-        return sq.was_reported_alive() and sq.alive_count() > 0
     if sq == sq_gateway_hive_melee:
-        return sq.was_reported_alive() and sq.alive_count() > 0
-    if sq == sq_pod_boomer_acolytes:
         return sq.was_reported_alive() and sq.alive_count() > 0
     if sq == sq_pod_knights:
         return sq.was_reported_alive() and sq.alive_count() > 0
@@ -365,7 +365,9 @@ script sc_gateway():
     pt_launchtubes_start01.reset()
     pt_court.reset()
     sleep_until(pt_launchtubes_start01.is_triggered())
-    fight([sq_gateway_hive_drop, sq_gateway_turret, sq_gateway_ranged01, sq_gateway_thrall01, sq_gateway_thrall02, sq_gateway_hive_melee], [])
+    sc_fly_sq_gateway_hive_drop.wake()
+    place_squads([sq_gateway_turret, sq_gateway_ranged01, sq_gateway_thrall01, sq_gateway_thrall02, sq_gateway_hive_melee], [])
+    sleep_until(squads_dead([sq_gateway_hive_drop, sq_gateway_turret, sq_gateway_ranged01, sq_gateway_thrall01, sq_gateway_thrall02, sq_gateway_hive_melee], []))
     sleep_until(pt_court.is_triggered())
     fight([sq_court_hive01], [])
     gateway_done = true
@@ -399,3 +401,22 @@ def bowl_cleared():
 
 def exit_reached():
     return pt_exit_launchtubes.is_triggered()
+
+# The ships (ours: ships.mjs): in, their squads out, off again.
+script sc_fly_sq_gateway_hive_drop():
+    carry_mark(sq_gateway_hive_drop)
+    sq_gateway_hive_drop__pilot.place()
+    __cs.clear()
+    __cs.snap_to(cps_enter, 0)
+    __cs.ability("dropship", "enter_1")
+    sq_gateway_hive_drop__pilot.execute(__cs)
+    sleep(2)
+    sleep_until_timeout(sq_gateway_hive_drop__pilot.get_command_script_state() != e_command_script_state.executing, 40)
+    sleep(12)  # ours: which squads it brings is not known, they are placed as before
+    __cs.clear()
+    __cs.move_to(cps_exit, 0, false)
+    __cs.ability("dropship", "exit_1")
+    sq_gateway_hive_drop__pilot.execute(__cs)
+    sleep(2)
+    sleep_until_timeout(sq_gateway_hive_drop__pilot.get_command_script_state() != e_command_script_state.executing, 40)
+    sq_gateway_hive_drop__pilot.remove()

@@ -8,21 +8,22 @@
 # (the six thralls, the eight floor thralls and eight ceiling thralls), the exploders and the
 # door ogre, the six upper anchors and the four shriekers, the Cabal drop, phalanx and gladiator
 # squads with the upper, floor and psion squads, the goliath tank and the two harvesters, and
-# the knight boss at the boss volume (pt_boss_intro). The objectives of the bundle are
-# obj_wormway, obj_cabal and obj_taken, which are the phases' first three rounds here; which
-# squad answers which objective, and putting the boss in the locked_wormway phase, are ours. Not
-# written: the cheese guards (sq_harvester_cheese, sq_cabal_cheese, sq_cheese_gladiator, which
-# read as protection against skipping the fight), the eight Taken polyp squads and the blight
-# prefabs, the floor and ceiling thrall spawn machines, the cabal turret and doodad prefabs, the
-# locks and keys, the monitors and the kill volume. The doors and the lock devices are ordered
-# at the moments one run of the live capture has them: the outer door and the lock doors as the
-# strike starts, the locks' devices at 0.1 and the last three lock doors open as the scan
-# objective is shown, the inner door shut as the strike starts and open as the beacon and scan
-# phase starts (inferred: the capture opens it during the scan, and the earliest moment shuts
-# nobody out). The capture opens each lock's device to 1 as the party uses that lock; the locks
-# are not written here, so all three go to 1 when our scan is done (inferred). One run of the
-# live capture shuts the inner door again as the party leaves, and opens it two seconds later;
-# the shutting is not written, so that nobody is shut out.
+# the knight boss at the boss volume (pt_boss_intro). The two harvesters fly in, wait and leave
+# (ships.mjs). The objectives of the bundle are obj_wormway, obj_cabal and obj_taken, which are
+# the phases' first three rounds here; which squad answers which objective, and putting the boss
+# in the locked_wormway phase, are ours. Not written: the cheese guards (sq_harvester_cheese,
+# sq_cabal_cheese, sq_cheese_gladiator, which read as protection against skipping the fight),
+# the eight Taken polyp squads and the blight prefabs, the floor and ceiling thrall spawn
+# machines, the cabal turret and doodad prefabs, the locks and keys, the monitors and the kill
+# volume. The doors and the lock devices are ordered at the moments one run of the live capture
+# has them: the outer door and the lock doors as the strike starts, the locks' devices at 0.1
+# and the last three lock doors open as the scan objective is shown, the inner door shut as the
+# strike starts and open as the beacon and scan phase starts (inferred: the capture opens it
+# during the scan, and the earliest moment shuts nobody out). The capture opens each lock's
+# device to 1 as the party uses that lock; the locks are not written here, so all three go to 1
+# when our scan is done (inferred). One run of the live capture shuts the inner door again as
+# the party leaves, and opens it two seconds later; the shutting is not written, so that nobody
+# is shut out.
 
 @activity_bundle("strike_kingpin_wormway")
 bool floor_done = false
@@ -43,7 +44,9 @@ squad sq_shrieker3
 squad sq_goliath
 squad_member sq_goliath__tank
 squad sq_harvester
+squad_member sq_harvester__pilot
 squad sq_harvester_tank
+squad_member sq_harvester_tank__pilot
 squad sq_cabal_init_drop
 squad sq_cabal_phalanx_drop
 squad sq_cabal_phalanx
@@ -58,7 +61,12 @@ device d_outer_door
 static_array<device, 4> d_door_lock
 trigger_volume tv_boss_intro
 player_trigger pt_boss_intro bind(tv_boss_intro)
+control_point_set ps_dropship_exit_path
+control_point_set ps_tank_dropoff
+control_point_set ps_dropship_enter_path_1
+control_point_set ps_tank_exit
 static_array<strike_kingpin_lock, 3> lock
+c_command_script __cs
 strike_kingpin_squadwait cw_0
 strike_kingpin_squadwait cw_1
 strike_kingpin_squadwait cw_2
@@ -386,14 +394,14 @@ script carry_clock():
                 cw_11.give_up("sq_floor_thrall[5]", sq_floor_thrall[5], false)
                 cw_12.give_up("sq_floor_thrall[6]", sq_floor_thrall[6], false)
                 cw_13.give_up("sq_floor_thrall[7]", sq_floor_thrall[7], false)
-                cw_14.give_up("sq_ceiling_thrall[0]", sq_ceiling_thrall[0], true)
-                cw_15.give_up("sq_ceiling_thrall[1]", sq_ceiling_thrall[1], true)
-                cw_16.give_up("sq_ceiling_thrall[2]", sq_ceiling_thrall[2], true)
-                cw_17.give_up("sq_ceiling_thrall[3]", sq_ceiling_thrall[3], true)
-                cw_18.give_up("sq_ceiling_thrall[4]", sq_ceiling_thrall[4], true)
-                cw_19.give_up("sq_ceiling_thrall[5]", sq_ceiling_thrall[5], true)
-                cw_20.give_up("sq_ceiling_thrall[6]", sq_ceiling_thrall[6], true)
-                cw_21.give_up("sq_ceiling_thrall[7]", sq_ceiling_thrall[7], true)
+                cw_14.give_up("sq_ceiling_thrall[0]", sq_ceiling_thrall[0], false)
+                cw_15.give_up("sq_ceiling_thrall[1]", sq_ceiling_thrall[1], false)
+                cw_16.give_up("sq_ceiling_thrall[2]", sq_ceiling_thrall[2], false)
+                cw_17.give_up("sq_ceiling_thrall[3]", sq_ceiling_thrall[3], false)
+                cw_18.give_up("sq_ceiling_thrall[4]", sq_ceiling_thrall[4], false)
+                cw_19.give_up("sq_ceiling_thrall[5]", sq_ceiling_thrall[5], false)
+                cw_20.give_up("sq_ceiling_thrall[6]", sq_ceiling_thrall[6], false)
+                cw_21.give_up("sq_ceiling_thrall[7]", sq_ceiling_thrall[7], false)
                 cw_22.give_up("sq_exploders[0]", sq_exploders[0], true)
                 cw_23.give_up("sq_exploders[1]", sq_exploders[1], true)
                 cw_24.give_up("sq_door_ogre", sq_door_ogre, true)
@@ -408,8 +416,8 @@ script carry_clock():
                 cw_33.give_up("sq_shrieker2", sq_shrieker2, true)
                 cw_34.give_up("sq_shrieker3", sq_shrieker3, true)
                 cw_35.give_up("sq_cabal_init_drop", sq_cabal_init_drop, false)
-                cw_36.give_up("sq_cabal_phalanx_drop", sq_cabal_phalanx_drop, true)
-                cw_37.give_up("sq_cabal_phalanx", sq_cabal_phalanx, true)
+                cw_36.give_up("sq_cabal_phalanx_drop", sq_cabal_phalanx_drop, false)
+                cw_37.give_up("sq_cabal_phalanx", sq_cabal_phalanx, false)
                 cw_38.give_up("sq_cabal_gladiators", sq_cabal_gladiators, true)
                 cw_39.give_up("sq_cabal_upper[0]", sq_cabal_upper[0], false)
                 cw_40.give_up("sq_cabal_upper[1]", sq_cabal_upper[1], false)
@@ -417,8 +425,8 @@ script carry_clock():
                 cw_42.give_up("sq_cabal_upper[3]", sq_cabal_upper[3], true)
                 cw_43.give_up("sq_cabal_floor[0]", sq_cabal_floor[0], false)
                 cw_44.give_up("sq_cabal_floor[1]", sq_cabal_floor[1], false)
-                cw_45.give_up("sq_cabal_psions[0]", sq_cabal_psions[0], true)
-                cw_46.give_up("sq_cabal_psions[1]", sq_cabal_psions[1], true)
+                cw_45.give_up("sq_cabal_psions[0]", sq_cabal_psions[0], false)
+                cw_46.give_up("sq_cabal_psions[1]", sq_cabal_psions[1], false)
             elif (cw_0.met(sq_thrall[0]) or cw_1.met(sq_thrall[1]) or cw_2.met(sq_thrall[2]) or cw_3.met(sq_thrall[3]) or cw_4.met(sq_thrall[4]) or cw_5.met(sq_thrall[5]) or cw_6.met(sq_floor_thrall[0]) or cw_7.met(sq_floor_thrall[1]) or cw_8.met(sq_floor_thrall[2]) or cw_9.met(sq_floor_thrall[3]) or cw_10.met(sq_floor_thrall[4]) or cw_11.met(sq_floor_thrall[5]) or cw_12.met(sq_floor_thrall[6]) or cw_13.met(sq_floor_thrall[7]) or cw_14.met(sq_ceiling_thrall[0]) or cw_15.met(sq_ceiling_thrall[1]) or cw_16.met(sq_ceiling_thrall[2]) or cw_17.met(sq_ceiling_thrall[3]) or cw_18.met(sq_ceiling_thrall[4]) or cw_19.met(sq_ceiling_thrall[5]) or cw_20.met(sq_ceiling_thrall[6]) or cw_21.met(sq_ceiling_thrall[7]) or cw_22.met(sq_exploders[0]) or cw_23.met(sq_exploders[1]) or cw_24.met(sq_door_ogre) or cw_25.met(sq_upper_anchor[0]) or cw_26.met(sq_upper_anchor[1]) or cw_27.met(sq_upper_anchor[2]) or cw_28.met(sq_upper_anchor[3]) or cw_29.met(sq_upper_anchor[4]) or cw_30.met(sq_upper_anchor[5]) or cw_31.met(sq_shrieker0) or cw_32.met(sq_shrieker1) or cw_33.met(sq_shrieker2) or cw_34.met(sq_shrieker3) or cw_35.met(sq_cabal_init_drop) or cw_36.met(sq_cabal_phalanx_drop) or cw_37.met(sq_cabal_phalanx) or cw_38.met(sq_cabal_gladiators) or cw_39.met(sq_cabal_upper[0]) or cw_40.met(sq_cabal_upper[1]) or cw_41.met(sq_cabal_upper[2]) or cw_42.met(sq_cabal_upper[3]) or cw_43.met(sq_cabal_floor[0]) or cw_44.met(sq_cabal_floor[1]) or cw_45.met(sq_cabal_psions[0]) or cw_46.met(sq_cabal_psions[1])) and fight_quiet([sq_thrall[0], sq_thrall[1], sq_thrall[2], sq_thrall[3], sq_thrall[4], sq_thrall[5], sq_floor_thrall[0], sq_floor_thrall[1], sq_floor_thrall[2], sq_floor_thrall[3], sq_floor_thrall[4], sq_floor_thrall[5], sq_floor_thrall[6], sq_floor_thrall[7], sq_ceiling_thrall[0], sq_ceiling_thrall[1], sq_ceiling_thrall[2], sq_ceiling_thrall[3], sq_ceiling_thrall[4], sq_ceiling_thrall[5], sq_ceiling_thrall[6], sq_ceiling_thrall[7], sq_exploders[0], sq_exploders[1], sq_door_ogre, sq_upper_anchor[0], sq_upper_anchor[1], sq_upper_anchor[2], sq_upper_anchor[3], sq_upper_anchor[4], sq_upper_anchor[5], sq_shrieker0, sq_shrieker1, sq_shrieker2, sq_shrieker3, sq_cabal_init_drop, sq_cabal_phalanx_drop, sq_cabal_phalanx, sq_cabal_gladiators, sq_cabal_upper[0], sq_cabal_upper[1], sq_cabal_upper[2], sq_cabal_upper[3], sq_cabal_floor[0], sq_cabal_floor[1], sq_cabal_psions[0], sq_cabal_psions[1]]):
                 cw_0.leave_out("sq_thrall[0]", sq_thrall[0])
                 cw_1.leave_out("sq_thrall[1]", sq_thrall[1])
@@ -470,22 +478,6 @@ script carry_clock():
 
 # Ours: a squad of one member, reported alive and still up, is never released by idle time
 def lone(sq):
-    if sq == sq_ceiling_thrall[0]:
-        return sq.was_reported_alive() and sq.alive_count() > 0
-    if sq == sq_ceiling_thrall[1]:
-        return sq.was_reported_alive() and sq.alive_count() > 0
-    if sq == sq_ceiling_thrall[2]:
-        return sq.was_reported_alive() and sq.alive_count() > 0
-    if sq == sq_ceiling_thrall[3]:
-        return sq.was_reported_alive() and sq.alive_count() > 0
-    if sq == sq_ceiling_thrall[4]:
-        return sq.was_reported_alive() and sq.alive_count() > 0
-    if sq == sq_ceiling_thrall[5]:
-        return sq.was_reported_alive() and sq.alive_count() > 0
-    if sq == sq_ceiling_thrall[6]:
-        return sq.was_reported_alive() and sq.alive_count() > 0
-    if sq == sq_ceiling_thrall[7]:
-        return sq.was_reported_alive() and sq.alive_count() > 0
     if sq == sq_exploders[0]:
         return sq.was_reported_alive() and sq.alive_count() > 0
     if sq == sq_exploders[1]:
@@ -500,19 +492,11 @@ def lone(sq):
         return sq.was_reported_alive() and sq.alive_count() > 0
     if sq == sq_shrieker3:
         return sq.was_reported_alive() and sq.alive_count() > 0
-    if sq == sq_cabal_phalanx_drop:
-        return sq.was_reported_alive() and sq.alive_count() > 0
-    if sq == sq_cabal_phalanx:
-        return sq.was_reported_alive() and sq.alive_count() > 0
     if sq == sq_cabal_gladiators:
         return sq.was_reported_alive() and sq.alive_count() > 0
     if sq == sq_cabal_upper[2]:
         return sq.was_reported_alive() and sq.alive_count() > 0
     if sq == sq_cabal_upper[3]:
-        return sq.was_reported_alive() and sq.alive_count() > 0
-    if sq == sq_cabal_psions[0]:
-        return sq.was_reported_alive() and sq.alive_count() > 0
-    if sq == sq_cabal_psions[1]:
         return sq.was_reported_alive() and sq.alive_count() > 0
     return false
 
@@ -727,10 +711,66 @@ def begin_goliath():
 
 script sc_goliath():
     place_group([sq_goliath])
-    place_group([sq_harvester, sq_harvester_tank])
+    sc_fly_sq_harvester.wake()
+    sc_fly_sq_harvester_tank.wake()
     wait_fall(sq_goliath__tank)
     sleep_until(group_dead([sq_harvester, sq_harvester_tank]))
     goliath_done = true
+
+# The ships (ours: ships.mjs): in, their squads out, off again.
+script sc_fly_sq_harvester():
+    carry_mark(sq_harvester)
+    sq_harvester__pilot.place()
+    __cs.clear()
+    __cs.snap_to(ps_dropship_enter_path_1, 0)
+    __cs.ability("dropship", "enter_45")
+    __cs.move_to(ps_dropship_enter_path_1, 1, false)
+    __cs.move_to(ps_dropship_enter_path_1, 2, false)
+    __cs.move_to(ps_dropship_enter_path_1, 3, false)
+    __cs.move_to(ps_dropship_enter_path_1, 4, false)
+    __cs.move_to(ps_dropship_enter_path_1, 5, false)
+    __cs.move_to(ps_dropship_enter_path_1, 6, false)
+    __cs.move_to(ps_dropship_enter_path_1, 7, true)
+    sq_harvester__pilot.execute(__cs)
+    sleep(2)
+    sleep_until_timeout(sq_harvester__pilot.get_command_script_state() != e_command_script_state.executing, 40)
+    sleep(12)  # ours: which squads it brings is not known, they are placed as before
+    __cs.clear()
+    __cs.move_to(ps_dropship_exit_path, 0, false)
+    __cs.move_to(ps_dropship_exit_path, 1, false)
+    __cs.move_to(ps_dropship_exit_path, 2, false)
+    __cs.move_to(ps_dropship_exit_path, 3, false)
+    __cs.move_to(ps_dropship_exit_path, 4, false)
+    __cs.move_to(ps_dropship_exit_path, 5, false)
+    __cs.move_to(ps_dropship_exit_path, 6, false)
+    __cs.move_to(ps_dropship_exit_path, 7, false)
+    __cs.ability("dropship", "exit_25")
+    sq_harvester__pilot.execute(__cs)
+    sleep(2)
+    sleep_until_timeout(sq_harvester__pilot.get_command_script_state() != e_command_script_state.executing, 40)
+    sq_harvester__pilot.remove()
+
+script sc_fly_sq_harvester_tank():
+    carry_mark(sq_harvester_tank)
+    sq_harvester_tank__pilot.place()
+    __cs.clear()
+    __cs.snap_to(ps_tank_dropoff, 0)
+    __cs.ability("dropship", "enter_45")
+    __cs.move_to(ps_tank_dropoff, 1, false)
+    __cs.move_to(ps_tank_dropoff, 2, false)
+    __cs.move_to(ps_tank_dropoff, 3, true)
+    sq_harvester_tank__pilot.execute(__cs)
+    sleep(2)
+    sleep_until_timeout(sq_harvester_tank__pilot.get_command_script_state() != e_command_script_state.executing, 40)
+    sleep(12)  # ours: which squads it brings is not known, they are placed as before
+    __cs.clear()
+    __cs.move_to(ps_tank_exit, 0, false)
+    __cs.move_to(ps_tank_exit, 1, false)
+    __cs.ability("dropship", "exit_25")
+    sq_harvester_tank__pilot.execute(__cs)
+    sleep(2)
+    sleep_until_timeout(sq_harvester_tank__pilot.get_command_script_state() != e_command_script_state.executing, 40)
+    sq_harvester_tank__pilot.remove()
 
 def goliath_dead():
     return goliath_done

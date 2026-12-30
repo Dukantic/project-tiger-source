@@ -80,6 +80,7 @@ The test also checks that every declared member (64 of them) is a row of its bun
 - 30 s: how long a boss's `is_alive()` is waited on before its death is (so a boss killed before it is seen standing does not hang a phase). Ours.
 - 180 s: the net on each amplifier's scan and on the Fallen tap's destruction, for a report that never comes. Ours.
 - 9 s: an amplifier's scan, from its use to its end (one run of the live capture). The objective has one nav point, at the first amplifier: the host sends one per objective.
+- Which amplifier object stands where: content gives both the same two places, one at each antenna cage; the first object takes the first and the second the second. Ours, by their numbers.
 - Which squads each objective counts, and where and when each is placed, are ours (one run of the live capture serves them and says no more).
 
 ## Not observable (open)
@@ -92,6 +93,7 @@ Everything the scripts do about them is ours and labelled so above.
 
 - The mission's dialogue and music sequences (the sequence bundle `0x82945a01`) and the objectives' own incoming and completion lines beyond waiting on them.
 - The phase volumes `tv_obj_m2_o2b`, `tv_obj_m2_04a`, `tv_obj_m2_04b`, the action point `ap_m2_o4a`, the o2b placement objects (`obj_m2_o2b._objects`, `obj_m2_o2b_placement`) and the objectives' phase-side objects and nav points.
+- What the tank's skiff brings (`sq_dropship_tank`): it flies in, waits and leaves (`strike-gen/ships.mjs`). From the content: the ways and their markers. Inferred: that the ways are its own; they are the only ones of the bundle, and the way in begins where the ship appears. Ours: the 12 s wait and at most 40 s for a flight; the squads placed beside it stay on the ground as before.
 - The other tier-2 squads, the stairs ambush squad, the spawn monitors and triggers, the wave announce sequence and the firing areas of the dome bundle; the ambient squad prefabs of the tank bundle; the fourth sea cave squad and exploratory squad of the road bundle.
 - The other slice bundles (patrols, chests, events, ambient squads of the world).
 - Checkpoints and rewards: not in the rows.
