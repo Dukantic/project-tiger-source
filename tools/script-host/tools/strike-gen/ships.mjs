@@ -114,6 +114,13 @@ export const SHIPS = {
   e5211e7b: { dropship: fly(SKIFF, ["skiff_enter", 0], ["skiff_exit", 0]) },
   // The Wretched Eye: the bridge. The way in ends over the place where the reinforcements appear.
   f5babc9e: { sq_oath_bridge_drop: fly(SKIFF, ["oath_skiff_enter", 1], ["oath_skiff_exit", 1]) },
+  // The Shadow Thief, reworked and original: the launch tubes' gateway
+  ...Object.fromEntries(["6e792092", "d733da5c"].map((b) => [b, { sq_gateway_hive_drop: fly(TOMB_SHIP, ["cps_enter", 0], ["cps_exit", 0]) }])),
+  // The Will of Crota and Winter's Run, then its reworked world, written by hand too: their scripts were given these flights from here. The ships
+  // that are not placed there (never-placed.tsv) are not listed.
+  "5485bb38": { sq_dropship_fallen01: fly(SKIFF, ["cp_dropship_fallen01_enter", 0], ["cp_dropship_fallen01_exit", 0]) },
+  b51c3dae: { sq_skiff01: fly(SKIFF, ["cps_enter_skiff01", 2], ["cps_exit_skiff01", 2]) },
+  d2503051: Object.fromEntries(["01", "02"].map((n) => [`sq_skiff${n}`, fly(SKIFF, [`cps_enter_skiff${n}`, 2], [`cps_exit_skiff${n}`, 2])])),
   "49082d24": { sq_skiff_a: fly(SKIFF, ["cp_skiff_a", 0], ["cp_skiff_a", 0]) },
   "9243dffb": {
     sq_fallen_dropship_1: fly(SKIFF, ["cp_dropship_enter_1", 1], ["cp_dropship_exit_1", 0], "sq_fallen_m0_drop_1"),

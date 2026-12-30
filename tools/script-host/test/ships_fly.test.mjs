@@ -41,6 +41,11 @@ const FLOWN = [
     ["mission_traitor", "bundle_8a595800", `sq_boss_skiff${n}`, "skiff", [`cps_enter_boss_skiff${n}`, 1], [`cps_exit_boss_skiff${n}`, out]]),
   ["mission_beagle", "bundle_e5211e7b", "dropship", "skiff", ["skiff_enter", 0], ["skiff_exit", 0]],
   ["strike_oath", "enc_oath_bridge", "sq_oath_bridge_drop", "skiff", ["oath_skiff_enter", 1], ["oath_skiff_exit", 1]],
+  ...[["strike_oyster", "bundle_6e792092"], ["strike_vampire", "bundle_d733da5c"]].map(([world, script]) =>
+    [world, script, "sq_gateway_hive_drop", "pilot", ["cps_enter", 0], ["cps_exit", 0]]),
+  ["cosmo_portal_2", "enc_dome_c_portal2", "sq_dropship_fallen01", "pilot", ["cp_dropship_fallen01_enter", 0], ["cp_dropship_fallen01_exit", 0]],
+  ...[["venus_portal_2", "", "01"], ["venus_portal_2_redux", "_redux", "01"], ["venus_portal_2_redux", "_redux", "02"]].map(([world, more, n]) =>
+    [world, `enc_technogod_portal2${more}`, `sq_skiff${n}`, "skiff", [`cps_enter_skiff${n}`, 2], [`cps_exit_skiff${n}`, 2]]),
 ];
 for (const [world, script, ship, member, [enter, last], [exit, out]] of FLOWN) {
   test(`${world}: ${ship} comes, waits and leaves`, () => {
@@ -66,6 +71,11 @@ test("the waits on the squads beside these ships are as they were", () => {
   // the squads a ship stood beside are still placed with it, and waited for where they were
   assert.match(read("strike_oath", "enc_oath_bridge"), /sc_fly_sq_oath_bridge_drop\.wake\(\)\n    place_squads\(\[\], \[sq_oath_bridgereinf\]\)\n    sleep_until\(squads_dead\(\[sq_oath_bridge_drop\], \[sq_oath_bridgereinf\]\)\)\n/);
   assert.match(read("mission_beagle", "bundle_e5211e7b"), /sc_fly_dropship\.wake\(\)\n    place_squads\(\[dropship_dudes\], \[\]\)\n/);
+  assert.match(read("cosmo_portal_2", "enc_dome_c_portal2"), /sc_fly_sq_dropship_fallen01\.wake\(\)\n    place_group\(\[sq_objective_dropsquad01, sq_objective_dropsquad02\]\)\n/);
+  assert.match(read("venus_portal_2", "enc_technogod_portal2"), /sc_fly_sq_skiff01\.wake\(\).*\n    place_group\(\[sq_drop01\]\)\n    place_group\(\[sq_drop02\]\)\n/);
+  for (const [world, script] of [["strike_oyster", "bundle_6e792092"], ["strike_vampire", "bundle_d733da5c"]]) {
+    assert.match(read(world, script), /sc_fly_sq_gateway_hive_drop\.wake\(\)\n    place_squads\(\[sq_gateway_turret, sq_gateway_ranged01, sq_gateway_thrall01, sq_gateway_thrall02(?:, sq_gateway_hive_melee)?\], \[\]\)\n/);
+  }
   for (const world of ["act_cosmo_m1_dome_a", "act_cosmo_m2_dome_c", "act_cosmo_m6_rasputin"]) {
     assert.match(read(world, "bundle_51f665ba"), /sc_fly_sq_dropship_tank\.wake\(\)\n(?:    .*\n)*?    (?:place_squads\(\[sq_tank\], \[\]\)|sq_tank\.place\(\))\n/);
   }
