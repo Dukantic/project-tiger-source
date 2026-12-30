@@ -64,6 +64,13 @@ describe("recorded sequences in the scripts", () => {
     assert.deepEqual(bad, []);
   });
 
+  it("a line no recording has is a stop of ours, for a piece whose recorded stop is in the list too", () => {
+    const ours = list.filter((l) => l.recordings === "0");
+    assert.ok(ours.length > 3, `${ours.length} stops of ours`);
+    assert.deepEqual(ours.filter((l) => l.op !== "stop" || !list.some((r) => r.world === l.world && r.bundle === l.bundle && r.row === l.row && r.op === "stop" && r.recordings !== "0"))
+      .map((l) => `${l.world} ${l.row} ${l.op}`), []);
+  });
+
   it("no line is played twice: no script names a cued row outside its cue", () => {
     const bad = [];
     for (const world of cues.keys()) {
@@ -209,6 +216,11 @@ describe("the recorded sequences writer on the content export", { skip }, () => 
     });
   }
 
+  it("replay: Tenebrous Tunnels' line at the way into the catacombs is started as the chase begins, not after it", async () => {
+    const { plays } = await replay("quest_apollo", { seconds: 20, phaseIndex: 4, assist: false });
+    assert.equal(plays("dialog_40_10_sequence").length, 1); // nobody falls here, so the chase is not done
+  });
+
   it("replay: A Rising Tide's climax music still starts as the goto to the subway is done", async () => {
     const { seen, plays } = await replay("act_mars_m06_subway", { seconds: 60, phaseIndex: 5 });
     const stop = seen.find((s) => s[0] === "seq_d_bg_to_transit_s01" && s[1] === "stop")[3]; // 0.9 s after the goto, the music 0.7 s
@@ -228,6 +240,31 @@ describe("the recorded sequences writer on the content export", { skip }, () => 
         assert.ok(plays(row)[0][3] >= completeAt && plays(row)[0][3] < completeAt + 10, `${name} ${row} at ${plays(row)[0][3]}, complete at ${completeAt}`);
       }
     }
+  });
+
+  // the client holds each back until a player is in its place, and that place is on the way to where the objective ends
+  for (const [world, phaseIndex, names] of [
+    ["mission_elevator", 0, ["cdm_ele_010_020_dialogue_sequence"]],
+    ["mission_elevator", 2, ["010_132", "010_134", "020_010", "020_015"].map((n) => `cdm_ele_${n}_dialogue_sequence`)],
+    ["act_moon_m4_uppercitadel", 1, ["seq_d_hellmouth_travel_s01"]],
+    ["act_moon_m4_uppercitadel", 2, ["seq_d_hellmouth_to_upperc_s01"]],
+    ["act_mars_m05_warbase", 2, ["seq_d_o1_s06", "seq_d_o1_s07"]],
+    ["act_cosmo_m6_rasputin", 0, ["seq_dialog_delta_sea_transition"]],
+  ]) {
+    it(`replay: ${world}, ${names.join(", ")} started on the way, not at its end`, async () => {
+      // nobody arrives and nothing is used here, so the objective stays up
+      const { plays } = await replay(world, { seconds: 20, phaseIndex, kinds: ["ready"] });
+      for (const name of names) assert.equal(plays(name).length, 1, name);
+    });
+  }
+
+  it("replay: Sword of Crota's line at the henge is said as its fight begins, before the line of its second half", async () => {
+    const { plays, seen } = await replay("act_moon_m4_uppercitadel", { seconds: 120, phaseIndex: 1 });
+    const [first, second] = ["seq_d_hellmouth_henge_s01", "seq_d_hellmouth_henge_s02"].map((n) => plays(n));
+    assert.deepEqual([first.length, second.length], [1, 1]);
+    assert.ok(first[0][3] < second[0][3], `${first[0][3]} s, then ${second[0][3]} s`);
+    const stop = seen.find((s) => s[0] === "seq_d_hellmouth_henge_s01" && s[1] === "stop")?.[3];
+    assert.ok(stop > first[0][3] + 2.9, `stopped at ${stop} s, after its 2.9 s`);
   });
 
   it("replay: a line follows an objective whose row names no phase, and one the mission ends with done()", async () => {
@@ -288,6 +325,20 @@ describe("the recorded sequences writer on the content export", { skip }, () => 
     assert.deepEqual(plays("seq_d_o2_s01").map((s) => s[4]), [false]);
   });
 
+  it("replay: The Coming War's lines on the way to the reveal are off before its fight, and none is cut", async () => {
+    const { seen, rows, plays } = await replay("mission_darksnow", { seconds: 200, phaseIndex: 2 });
+    const fight = plays("phm_dks_990_140_dialogue_sequence")[0]?.[3]; // once the fight is over
+    assert.ok(fight, "the fight is over");
+    for (const [line, more] of [["070", 0], ["090", 0], ["100", 3.4]]) {
+      const name = `phm_dks_990_${line}_dialogue_sequence`;
+      const length = [...rows.values()].find((r) => r.name === name).sequenceDurationSeconds;
+      assert.ok(more === 0 || more >= length, `${name} is ${length} s long`);
+      assert.equal(plays(name).length, 1, name);
+      const stop = seen.find((s) => s[0] === name && s[1] === "stop")?.[3];
+      assert.ok(stop >= plays(name)[0][3] + length && stop < fight, `${name} stops at ${stop}, the fight is over at ${fight}`);
+    }
+  });
+
   it("replay: a line one of our own scripts starts is played once", async () => {
     const { plays } = await replay("act_venus_m01_engineering", { seconds: 130 });
     assert.equal(plays("md_vn01_010_90").length, 1);
@@ -325,9 +376,63 @@ describe("the recorded sequences writer on the content export", { skip }, () => 
     });
   }
 
+  for (const [name, phaseIndex, row, next] of [
+    ["act_venus_m06_ketch", 1, "venus_m06_music_cue1", "venus_m06_music_cue2"],
+    ["act_cosmo_m0_highway", 0, "seq_m_cue1"],
+  ]) {
+    it(`replay: looping music is stopped at the end of its part of the mission, whatever its squads do (${name})`, async () => {
+      // no squad is ever reported here, so a stop that waits for one never comes
+      const { seen, plays } = await replay(name, { seconds: 300, phaseIndex, kinds: ["trigger", "ready"] });
+      const stops = seen.filter((s) => s[0] === row && s[1] === "stop").map((s) => s[3]);
+      assert.equal(plays(row).length, 1, "started once");
+      assert.equal(stops.length, 1, "stopped once");
+      assert.ok(stops[0] > plays(row)[0][3]);
+      if (next) assert.ok(Math.abs(plays(next)[0]?.[3] - stops[0]) < 0.2, `stopped at ${stops[0]}, the next piece at ${plays(next)[0]?.[3]}`);
+    });
+  }
+
+  it("replay: The Black Garden's music gives way to its ambience as the door to the lower garden opens", async () => {
+    const { seen, plays } = await replay("act_mars_m07_lowergarden", { seconds: 400, phaseIndex: 3 });
+    // this start is past the valley, where the music begins: only the ambience is heard
+    assert.equal(plays("seq_music_garden_ambience").length, 1);
+    assert.equal(seen.filter((s) => s[0] === "seq_music_garden_ambience" && s[1] === "stop").length, 1, "stopped at the heart");
+  });
+
+  it("replay: Scourge of Winter's last music plays over the results", async () => {
+    const { plays, completeAt } = await replay("act_venus_m06_ketch", { seconds: 60, phaseIndex: 4 });
+    assert.equal(plays("venus_m06_music_ascent").length, 1);
+    assert.ok(completeAt > 0 && plays("venus_m06_music_ascent")[0][3] >= completeAt - 0.1, `at ${plays("venus_m06_music_ascent")[0][3]}, complete at ${completeAt}`);
+  });
+
   it("replay: a line is not held back by another step's delay", async () => {
     const { plays } = await replay("act_cosmo_m6_rasputin", { seconds: 60 });
     assert.ok(plays("seq_dialog_delta_sea_transition")[0]?.[3] < 16, `at ${plays("seq_dialog_delta_sea_transition")[0]?.[3]} s`);
+  });
+
+  it("replay: Pretender to the Throne's first line comes with the party, and its last once the mission is complete", async () => {
+    const start = await replay("mission_rook", { seconds: 10 });
+    assert.equal(start.plays("seq_hsm_rok_010_20").length, 1);
+    const { plays, completeAt } = await replay("mission_rook", { seconds: 60, phaseIndex: 2 });
+    assert.ok(completeAt > 0, "it completes");
+    assert.equal(plays("seq_hsm_rok_010_90").length, 1);
+    assert.ok(plays("seq_hsm_rok_010_90")[0][3] >= completeAt);
+  });
+
+  it("replay: The Buried City's second downtown line comes after the whole of the one before, and is not cut", async () => {
+    const { seen, rows } = await replay("act_mars_m03_penthouse", {
+      seconds: 60, phaseIndex: 1,
+      script: ({ tick, hz, send, rows }) => {
+        const used = rows.find((r) => r.name === "pf_placement_m03_button._object");
+        if (tick === 20 * hz) send({ type: "interactable", bundle: used.bundle, type_index: used.typeIndex, used: true, used_stamp: 1 });
+      },
+    });
+    const [before, line] = ["seq_d_downtown_to_atrium_s01", "seq_d_downtown_obj_s02"].map((name) => {
+      const own = seen.filter((s) => s[0] === name);
+      assert.equal(own.filter((s) => s[1] === "play").length, 1, name);
+      return { at: own[0][3], stop: own.find((s) => s[1] === "stop")?.[3], lasts: [...rows.values()].find((r) => r.name === name).sequenceDurationSeconds };
+    });
+    assert.ok(line.at >= before.at + before.lasts && line.at < before.at + before.lasts + 1, `${line.at}, the one before from ${before.at} for ${before.lasts}`);
+    for (const { at, stop, lasts } of [before, line]) assert.ok(stop === undefined || stop >= at + lasts, `stopped at ${stop}, from ${at} for ${lasts}`);
   });
 
   it("replay: a squad that falls while nobody is in its area is followed then, not when somebody comes back", async () => {
@@ -362,8 +467,9 @@ describe("the recorded sequences writer on the content export", { skip }, () => 
     // the name of the squad is in two bundles: the one the line is not about comes first
     ["quest_apollo", [["area", 0xd2857cbb], ["comes", 0x19c643d9, "chase_a_squad"], ["comes", 0x19c643d9, "shade_squad"], ["comes", 0xfa1c069f, "shade_squad"]],
       { dialog_30_10_sequence: 0, dialog_40_20_sequence: 1, dialog_40_30_sequence: 3 }],
-    ["quest_oxygen", [["falls", 0x844f6b71, "boss"], ["falls", 0x5b08155e, "boss"], ["falls", 0x1bd970ae, "quest_encounter_wave01.primary_squads[3]"], ["falls", 0x5b08155e, "quest_encounter_wave01.primary_squads[3]"]],
-      { msm_oxy_030_010_seq: 1, msm_oxy_040_010_seq: 3 }],
+    ["quest_oxygen", [["falls", 0x844f6b71, "boss"], ["falls", 0x5b08155e, "boss"], ["falls", 0x1bd970ae, "quest_encounter_wave01.primary_squads[3]"], ["falls", 0x5b08155e, "quest_encounter_wave01.primary_squads[3]"],
+      ["falls", 0x5b08155e, "quest_encounter_wave01.primary_squads[1]"], ["falls", 0x1bd970ae, "quest_encounter_wave01.primary_squads[1]"]],
+      { msm_oxy_030_010_seq: 1, msm_oxy_040_010_seq: 3, msm_oxy_070_010_seq: 5 }],
     ["quest_catalyst", [["area", 0x588daa41], ["falls", 0xc6348bb7, "mid_squad"]], { dialog_20_30_sequence: 0, dialog_20_40_sequence: 1 }],
     ["quest_peekaboo", [["area", 0xe4ae268a]], { dialog_20_15_sequence: 0 }],
     // a squad of a class, placed by the class
@@ -373,6 +479,10 @@ describe("the recorded sequences writer on the content export", { skip }, () => 
     ["mission_microwave", [["falls", 0x6bb0c6e1, "boss_minion_squads[0]"]], { dialog_30_sequence: 0 }],
     ["mission_pursuit", [["falls", 0xa4930efa, "mesa_captain_spear_squad"], ["falls", 0xa4930efa, "pit_vandal_major_squads[1]"]], { cannon_dialog: 0, pit_complete_dialog: 1 }],
     ["mission_traitor", [["falls", 0x253d3c66, "sq_fallen_entrance"]], { grav_view_dialog: 0 }],
+    ["mission_rook", [["area", 0xbdff5892], ["falls", 0xbdff5892, "sq_initial1"]], { seq_hsm_rok_010_30: 0, seq_hsm_rok_010_60: 1 }],
+    ["mission_paradox", [["area", 0xf9440ab9]], { dialog_80_sequence: 0 }],
+    ["cosmo_portal_1", [["area", 0x634863c2], ["area", 0xfe8501fa]], { s01_x100: 0, s01_x120: 1 }],
+    ["act_venus_m01_engineering", [["area", 0x288128f1]], { md_vn01_020_30: 0 }],
   ]) {
     it(`replay: a line follows the squad or the area it was recorded with (${name})`, async () => {
       const { plays } = await replay(name, { seconds: 2 + 6 * list.length, assist: false, script: steps(list) });

@@ -131,7 +131,6 @@ const LEFT = [
   }],
   ["the spot's name puts it at or inside the edge of the area that would prove arrival: not shown to lie before it", {
     quest_catalyst: "2 tower_trigger+bundle_c6348bb7.platform_reached()",
-    quest_sightline: "2 command_trigger+end_trigger",
     moon_portal_2: "4 pf_tv_wormway_entrance",
     strike_overlord: "5 pf_enter_crux",
   }],
@@ -168,7 +167,7 @@ const HELD = [
     strike_overlord: "3 tank_dead",
     strike_starfish: "3 objective_cleared, 5 blast_cleared",
     strike_tracker: "3 approach_cleared",
-    strike_turtle_dlc03: "2 boss_cleared, 3 lower_cleared",
+    strike_turtle_dlc03: "3 lower_cleared",
   }],
   ["a hard-wipe room", { act_moon_m3_lowercitadel: "2 arena_cleared" }],
   ["way closed: the script opens a door, lift or barrier on the way only after this wait, or after a later one of the phase", {
