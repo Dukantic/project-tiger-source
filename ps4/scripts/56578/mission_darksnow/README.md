@@ -82,6 +82,7 @@ The test also checks that every declared member (108 of them) is a row of its bu
 - 15 s: how long an objective's incoming and completion lines may hold it (`*_objective*.esu`, `*_goto*.esu`). Open value, placeholder of ours.
 - 30 s: how long a boss's `is_alive()` is waited on before its death is (so a boss killed before it is seen standing does not hang a phase). Ours.
 - Squad tasks, their triggers and the gaps between steps follow the 56578 reference notes (values and order only; the code and words are ours). A wait on a trigger or a health reading that could hang is capped (the caps are ours). Not seen in game yet.
+- The three lines on the way to the investigate objective (`phm_dks_990_070`, `_090`, `_100`) are stopped as it ends, as in one recording. In the content each is held back (its mode is "postpone") until a player is in the volume of its name, and the client checks no age for such a line (read from the 56578 client's code): left on, one that was missed could be said in the middle of the Taken reveal, which is fought in the same room. Ours: the stop of `_100`, whose place is at the door, waits 3.4 s more, its length, so that it does not cut the line. Not heard in game.
 - 15 s: how long the outro's fade-out sequence may hold the cinematic. Open value, placeholder of ours.
 - Which squads each objective counts, and that the knight squad is what the kill objective counts, are ours.
 

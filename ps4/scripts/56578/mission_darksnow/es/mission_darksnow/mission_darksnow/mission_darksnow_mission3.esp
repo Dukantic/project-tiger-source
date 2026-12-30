@@ -36,4 +36,16 @@ script seq_cue_1():
     bundle_1702136e.phm_dks_990_070_dialogue_sequence.cue_start()
     bundle_1702136e.phm_dks_990_090_dialogue_sequence.cue_start()
     bundle_1702136e.phm_dks_990_100_dialogue_sequence.cue_start()
+
+@startup()
+script seq_cue_2():
+    sleep_until(investigate_base_trigger_volume_objective.seq_is_done())
+    bundle_1702136e.phm_dks_990_070_dialogue_sequence.cue_stop()
+    bundle_1702136e.phm_dks_990_090_dialogue_sequence.cue_stop()
+
+@startup()
+script seq_cue_3():
+    sleep_until(investigate_base_trigger_volume_objective.seq_is_done())
+    sleep(3.4)
+    bundle_1702136e.phm_dks_990_100_dialogue_sequence.cue_stop()
 # end of recorded sequences
