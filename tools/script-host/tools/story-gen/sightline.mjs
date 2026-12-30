@@ -20,16 +20,30 @@ const BOSS_CLASS = [bossClass, bossText
   .replace("static_array<squad, 1> boss_squad", "squad boss_squad")
   .replaceAll("boss_squad[0]", "boss_squad")
   .replaceAll(`"${bossClass}.boss_squad", false, ""`, `"${bossClass}.boss_squad", true, "a boss"`)];
+// The enemies on the way from Tsugoth to the King's Watch (rows followup_encounter._squad[i]).
+const FOLLOWUP = questWave(world, "followup", { _squad: 2 });
 
 export const spec = {
+  generic: true, // the device orders below must not count as hand-tuned squads (build.mjs)
   world,
-  extraClasses: [[OBJECTIVE.cls, OBJECTIVE.text], BOSS_CLASS],
+  extraClasses: [[OBJECTIVE.cls, OBJECTIVE.text], BOSS_CLASS, FOLLOWUP],
   phaseBundle: world,
+  binds: { 2: [["lure_trigger", "lure_volume"]] },
   readme: `The second phase has its own fight: \`0x47a9fe94\` (slice set 32), which no other world loads and no script of ours used before, so the way into the command centre was empty. In the content its spawn places lie between where the party comes in and \`command_entrance_phase.end_volume\`. A recording has \`encounter_a_turret_squads[2]\` and \`encounter_a_anchor_squads[1]\` fall, and no other bundle of this world has squads of those names.
 
 Before, the phase ended as soon as a player entered the command centre. It now ends at \`end_volume\`, the spot its waypoint leads to, so the waves of the lookout no longer start while the party is still at the way in.
 
-Ours: both groups come together once a player is in the command centre, and the phase also ends when both are dead, so a spot that is never reported does not hold the mission. When the original placed the second group is not known. The Ruling House goes through the same rooms, and there a recording shows the groups of all of them placed as the party comes in.`,
+Ours: both groups come together once a player is in the command centre, and the phase also ends when both are dead, so a spot that is never reported does not hold the mission. When the original placed the second group is not known. The Ruling House goes through the same rooms, and there a recording shows the groups of all of them placed as the party comes in.
+
+## The lookout's lure, the Taken effects and the lines
+
+- The lure. In the content \`command_lookout_phase.lure_object\` stands in the middle of \`lure_volume\`, the volume \`lure_trigger\` watches, in the lookout, and destinypedia tells of a single blight there that vanishes as the player comes near, before the Taken attack. So the lookout's fight starts when a player is in that volume, and the lure leaves (position 1). Recorded: a lure of the same model goes from 0 to 1 in Shadow Thief's base; this world's own lure is ordered to a position other than 0 in a recording (\`recorded_data.mjs\`). Ours: the fight starts after 60 s in any case, so a spot that is never reported holds nothing, and the lure is taken away 3.5 s after it leaves, as King's Fall does.
+- The Taken effects (\`taken_fx_object\` at the lookout, \`taken_fx_objects\` in the Rocketyard) stand at 0.9 and go back to 0. The two in the Rocketyard are recorded at 0.9 and 0, and so is the lookout's model in Fear's Embrace, where it goes to 0 as the last objective ends. That each comes and goes with the fight around it is ours.
+- \`shade_spawner_object\` stands on the Echo's own place and is ordered to 1 as he comes. A recording orders it to a position other than 0; the moment is ours.
+- The follow-up squads and their turret stand between Tsugoth and the King's Watch. The turret and one of the two squads are seen to fall in two recordings of this mission. That they come once Tsugoth is dead, and the second squad with them, is ours, from their name. Nothing waits for them to end the step.
+- Two recordings have the mission's three lines (\`tools/script-host/tools/strike-gen/sequences.tsv\`). The first is said 2.9 s after the start. The recordings tie the other two only to a Taken effect; that they follow Tsugoth's and the Echo's death is inferred from the mission's transcript (destinypedia), which during play has a line at each of these three moments and at no other.
+
+Not written: \`wall_object\`. It stands in the doorway of the lookout; no recording we know of raises it, and raised it could shut a player out. Also not written: the quarantine volume, the music, the Echo's performance, teleport points and shield: nothing says when they are used.`,
   start: ["rocketyard", "rocketyard_phase"],
   rootComment: note,
   encountersComment: note,
@@ -39,7 +53,7 @@ Ours: both groups come together once a player is in the command centre, and the 
       name: "rocketyard_phase",
       region: "rocketyard",
       short: "kill Tsugoth (the start)",
-      comment: "Tsugoth, Gauntlet of Oryx, with four squads. Done when all are dead.",
+      comment: "Tsugoth, Gauntlet of Oryx, with four squads. Done when all are dead. The follow-up squads on the way to the King's Watch come then.",
       objectives: [],
       instances: [obj("rocketyard_kill_boss_objective")],
       encs: [YARD],
@@ -70,12 +84,20 @@ hunt_taken_objective.finish()`,
       region: "command",
       short: "destroy the Taken and the Echo, the end",
       outro: true,
-      comment: "the command centre: four waves, then the Echo of Oryx (boss_squad). The mission is done with it. Not written: the wall, the lure and the quarantine volume.",
+      comment: "the command centre: a lure stands in the room, and the fight starts as a player comes near it (or after 60 s, ours: so the wait cannot stall on the spot). Four waves, then the Echo of Oryx (boss_squad). The mission is done with it. Not written: the wall and the quarantine volume.",
       objectives: [],
       instances: [obj("kill_shade_objective")],
+      decls: [["object", "lure_object"], ["trigger_volume", "lure_volume"], ["player_trigger", "lure_trigger"]],
       encs: [COMMAND],
-      body: `kill_shade_objective.announce()
+      body: `lure_object.create()
+lure_object.set_device_position(0)
+kill_shade_objective.announce()
+lure_trigger.reset()
+sleep_until_timeout(lure_trigger.is_triggered(), 60)  # ours: the party may be past the spot, or it is never reported
 ${COMMAND}.begin_echo()
+lure_object.set_device_position(1)  # it leaves
+sleep(3.5)  # the time King's Fall takes its lures away after
+lure_object.delete_object()
 sleep_until(${COMMAND}.echo_cleared())
 kill_shade_objective.finish()
 sleep(3)  # ours, as in other quests
@@ -86,17 +108,29 @@ set_activity_complete()`,
     {
       bundle: YARD,
       id: 0x3fdf251c,
-      header: `${note} The Rocketyard (slice set 160): the prefab public_boss_encounter. Not written: the follow-up encounter and its turrets, the effect objects.`,
-      extraDecls: [`${bossClass} public_boss_encounter`],
+      header: `${note} The Rocketyard (slice set 160): the prefab public_boss_encounter, then the follow-up squads with their turret, and a Taken effect with each. Nothing waits for the follow-up squads but their effect.`,
+      extraDecls: [`${bossClass} public_boss_encounter`, `${FOLLOWUP[0]} followup_encounter`],
       body(e) {
         e.bools.push("boss_done = false");
+        e.obj("taken_fx_objects");
         return `def begin_boss():
     sc_boss.wake()
 
 script sc_boss():
+    for fx in taken_fx_objects:
+        fx.snap_device_position(0.9)
+        fx.create()
     public_boss_encounter.place_all()
     sleep_until(public_boss_encounter.dead())
+    taken_fx_objects[1].set_device_position(0)  # the one at Tsugoth's place
+    sc_followup.wake()
     boss_done = true
+
+script sc_followup():
+    ${e.P("followup_turret_squad")}
+    followup_encounter.place_all()
+    sleep_until(followup_encounter.dead())
+    taken_fx_objects[0].set_device_position(0)  # the one at theirs
 
 def boss_cleared():
     return boss_done`;
@@ -117,9 +151,11 @@ def entered():
     {
       bundle: COMMAND,
       id: 0x41a7d88d,
-      header: `${note} The command centre (slice set 32). The waves come one after the other, the Echo with the last (ours). Not written: its performance, shield and spawner, the reinforcement helpers, the effect object.`,
+      header: `${note} The command centre (slice set 32). The waves come one after the other, the Echo with the last (ours). The Taken effect stands from the first wave until the Echo is dead. Not written: his performance and shield, the reinforcement helpers.`,
       body(e) {
-        return sections(e, { echo: [{ pw: [/^wave_1_/] }, { pw: [/^wave_2_/] }, { pw: [/^wave_3_/] }, { p: ["boss_squad", /^wave_4_/] }, { w: ["boss_squad"] }] });
+        e.obj("taken_fx_object", "shade_spawner_object");
+        const fx = ["taken_fx_object.snap_device_position(0.9)", "taken_fx_object.create()", "shade_spawner_object.create()", "shade_spawner_object.set_device_position(0)"];
+        return sections(e, { echo: [{ x: fx }, { pw: [/^wave_1_/] }, { pw: [/^wave_2_/] }, { pw: [/^wave_3_/] }, { p: ["boss_squad", /^wave_4_/] }, { x: ["shade_spawner_object.set_device_position(1)"] }, { w: ["boss_squad"] }, { x: ["taken_fx_object.set_device_position(0)"] }] });
       },
     },
   ],
