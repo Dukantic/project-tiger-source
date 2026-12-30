@@ -300,7 +300,9 @@ export function applyArrival(out = process.env.D1_STRIKE_GEN_OUT ?? SCRIPTS) {
       const lines = main.split("\n");
       let first = true;
       for (const wait of waits) {
-        const at = lines.flatMap((l, k) => (/^sleep_until(_timeout)?\(/.test(l.trim()) && l.includes(wait) ? [k] : []));
+        // a wait named with its limit (`…, 180`) reads otherwise once this has run on it: the area comes before the limit
+        const done = wait.replace(/(?=, \d+$)/, ` or ${enc}.${method}()`);
+        const at = lines.flatMap((l, k) => (/^sleep_until(_timeout)?\(/.test(l.trim()) && (l.includes(wait) || l.includes(done)) ? [k] : []));
         if (!at.length) throw new Error(`${world} phase ${phase}: no wait with ${wait}`);
         for (const k of at) {
           const [code, ...note] = lines[k].split("  #");
