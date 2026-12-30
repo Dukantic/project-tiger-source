@@ -1466,11 +1466,8 @@ int GetNativeOption(unsigned id) {
         const auto it = std::find(Rates.begin(), Rates.end(), selected_rate);
         return it == Rates.end() ? -1 : static_cast<int>(it - Rates.begin());
     }
-    if (id == 22 && selected_resolution == CustomSize) {
-        return custom_size.height > 1080  ? 1
-               : custom_size.height > 900 ? 0
-               : custom_size.height > 720 ? 3
-                                          : 4; // the nearest above
+    if (id == 22 && selected_resolution > 2) { // the game's menu has the first three: the nearest above
+        return selected_resolution == CustomSize && custom_size.height > 1080 ? 1 : 0;
     }
     return id == 22 ? selected_resolution : -1;
 }

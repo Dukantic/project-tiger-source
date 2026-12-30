@@ -1359,6 +1359,13 @@ static void sample_sync_(const Target* t) {
         }
     if (bound && D.bar_sync != g_sync) end_rendering();
 }
+// On the Mac, with D1_VERTEX_OVERLAP off, the next pass's vertices wait too; elsewhere they never did.
+static VkPipelineStageFlags exit_stages(VkPipelineStageFlags st) {
+#ifdef __APPLE__
+    if (!vertex_overlap()) st |= VK_PIPELINE_STAGE_VERTEX_SHADER_BIT;
+#endif
+    return st;
+}
 // The same when only another pass follows: without a game flush since the last full barrier, order the attachments only.
 static void end_pass(void) {
     if (!D.rendering || !game_sync() || (!lazy_barrier() && D.bar_sync != g_sync) || D.npend + 9 > 32 || g_cap_on) {
@@ -1379,7 +1386,7 @@ static void end_pass(void) {
     VkMemoryBarrier mb = {VK_STRUCTURE_TYPE_MEMORY_BARRIER, NULL, wr, wr | VK_ACCESS_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT};
     // The shader stages: a target this pass samples may be the next one's to draw to.
     vkCmdPipelineBarrier(D.cb, st | VK_PIPELINE_STAGE_VERTEX_SHADER_BIT | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
-                         vertex_overlap() ? st : st | VK_PIPELINE_STAGE_VERTEX_SHADER_BIT, 0, 1, &mb, 0, NULL, 0, NULL);
+                         exit_stages(st), 0, 1, &mb, 0, NULL, 0, NULL);
     if (!label_batch()) labels_emit();
     gp_mark(0);
     D.bar_tail = 0;
@@ -1960,9 +1967,9 @@ int d1_draw_cp_write(u64 addr, const void* src, u64 len, int label) {
         // (at the batch's end both are true: nothing to wait for)
         if (label && (label_batch() || (D.rendering && !g_nwb)) && D.nlab < MAX_LAB && len <= 8 && !(addr & 3) && !(len & 3) && label_defer() && !dma_overlap(addr, len) &&
             d1_vk_guest_buffer(addr, len, &buf, &off) == 0) {
-            int k = 0;  // the same label again: only its last value counts, if no other write overlaps it
-            while (k < D.nlab && !(D.lab[k].a < addr + len && addr < D.lab[k].a + D.lab[k].len)) k++;
-            if (k < D.nlab && (D.lab[k].a != addr || D.lab[k].len != len)) k = D.nlab;
+            int k = D.nlab - 1;  // the same label again: only its last value counts, if nothing written since overlaps it
+            while (k >= 0 && !(D.lab[k].a < addr + len && addr < D.lab[k].a + D.lab[k].len)) k--;
+            if (k < 0 || D.lab[k].a != addr || D.lab[k].len != len) k = D.nlab;
             D.lab[k].buf = buf; D.lab[k].off = off; D.lab[k].a = addr; D.lab[k].len = (u32)len;
             memcpy(D.lab[k].v, src, len);
             D.nlab += k == D.nlab;
