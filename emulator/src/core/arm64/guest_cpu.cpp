@@ -6,7 +6,9 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <bit>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -120,6 +122,16 @@ struct Translator {
         map_file{}; ///< D1_GUEST_MAP=path: `places` as they come, to name a profile's addresses
     std::map<u64, std::pair<std::string, const void*>> unknown;
     std::unordered_map<u64, std::vector<u32*>> waiting; ///< target -> exits to link once it exists
+    // Entries this run translates because the guest got there, for the next run's TranslateAhead.
+    struct Seen {
+        u32 at;    // from WindowBase
+        u32 bytes; // the guest's first bytes: another version of the code is not to be entered there
+    };
+    std::vector<Seen> seen;
+    std::FILE* seen_file{};
+    bool ahead_done = false;
+    std::atomic<int> guests{}; ///< threads of the guest that wait for a translation
+    u64 needed = 0, needed_ns = 0;
     bool fault_trace = std::getenv("D1_FAULT_TRACE");   ///< (HandleFault is a signal handler)
 
     Translator() {
@@ -176,8 +188,36 @@ struct Translator {
         sys_icache_invalidate(start, (jit.p - start) * 4);
     }
 
+    static u32 BytesAt(u64 entry) {
+        u32 b;
+        std::memcpy(&b, reinterpret_cast<const void*>(entry), 4);
+        return b;
+    }
+
+    /// The guest needs `entry` now.
     const void* Translate(u64 entry) {
+        guests.fetch_add(1, std::memory_order_relaxed);
         std::scoped_lock lock{mutex};
+        guests.fetch_sub(1, std::memory_order_relaxed);
+        if (const u64 code = __atomic_load_n(&table[entry - WindowBase], __ATOMIC_ACQUIRE)) {
+            return reinterpret_cast<const void*>(code);
+        }
+        const auto t0 = std::chrono::steady_clock::now();
+        const void* code = TranslateLocked(entry);
+        needed++;
+        needed_ns += (std::chrono::steady_clock::now() - t0).count();
+        if (code) {
+            const Seen s{static_cast<u32>(entry - WindowBase), BytesAt(entry)};
+            if (seen_file && ahead_done) {
+                std::fwrite(&s, sizeof s, 1, seen_file);
+            } else {
+                seen.push_back(s);
+            }
+        }
+        return code;
+    }
+
+    const void* TranslateLocked(u64 entry) {
         u64& slot = table[entry - WindowBase];
         if (const u64 code = __atomic_load_n(&slot, __ATOMIC_ACQUIRE)) {
             return reinterpret_cast<const void*>(code);
@@ -211,7 +251,6 @@ struct Translator {
         if (map_file) {
             std::fwrite(&places[places.size() - jit.list.size()], sizeof(Place), jit.list.size(),
                         map_file);
-            std::fflush(map_file);
         }
         for (const auto& ins : jit.list) {
             if (!ins.entry && ins.va != entry) {
@@ -1308,6 +1347,76 @@ void AddHook(u64 addr, Hook fn, u64 data, int null_guard) {
     auto& t = Instance();
     std::scoped_lock lock{t.mutex};
     t.jit.hooks[addr] = {fn, data, null_guard};
+}
+
+size_t TranslateAhead(const char* path, bool ahead) {
+    auto& t = Instance();
+    std::vector<Translator::Seen> list;
+    if (std::FILE* f = std::fopen(path, "rb")) {
+        Translator::Seen s;
+        while (std::fread(&s, sizeof s, 1, f) == 1) {
+            list.push_back(s);
+        }
+        std::fclose(f);
+    }
+    size_t n = 0;
+    for (const auto& s : list) {
+        if (!ahead || s.at >= BridgeBase - WindowBase - 16 || t.table[s.at]) {
+            continue;
+        }
+        while (t.guests.load(std::memory_order_relaxed)) { // the lock is not fair: let them have it
+            usleep(20);
+        }
+        std::scoped_lock lock{t.mutex};
+        if (t.table[s.at] || reinterpret_cast<u64>(t.jit.p) - CodeBase > CodeSize / 2) {
+            continue;
+        }
+        // An unmapped address reads as an error here, not as a fault.
+        u32 now = 0;
+        mach_vm_size_t got = 0;
+        if (mach_vm_read_overwrite(mach_task_self(), WindowBase + s.at, 4,
+                                   reinterpret_cast<mach_vm_address_t>(&now), &got) != KERN_SUCCESS ||
+            now != s.bytes) {
+            continue;
+        }
+        n += t.TranslateLocked(WindowBase + s.at) != nullptr;
+    }
+    // What the guest needed meanwhile, less what the list has already.
+    std::unordered_map<u64, bool> known;
+    for (const auto& s : list) {
+        known[static_cast<u64>(s.at) << 32 | s.bytes] = true;
+    }
+    std::scoped_lock lock{t.mutex};
+    if (list.size() < 1000000) { // else something writes over the guest's code again and again
+        t.seen_file = std::fopen(path, "ab");
+    }
+    for (const auto& s : t.seen) {
+        if (t.seen_file && !known.count(static_cast<u64>(s.at) << 32 | s.bytes)) {
+            std::fwrite(&s, sizeof s, 1, t.seen_file);
+        }
+    }
+    t.seen.clear();
+    t.ahead_done = true;
+    return n;
+}
+
+void SaveTranslated() {
+    auto& t = Instance();
+    std::unique_lock lock{t.mutex, std::try_to_lock}; // at the end of a run, maybe from a crash
+    if (lock) {
+        for (std::FILE* f : {t.seen_file, t.map_file}) {
+            if (f) {
+                std::fflush(f);
+            }
+        }
+    }
+}
+
+void TranslationCounts(u64& needed, u64& ns) {
+    auto& t = Instance();
+    std::scoped_lock lock{t.mutex};
+    needed = t.needed;
+    ns = t.needed_ns;
 }
 
 void Run(Cpu& cpu, u64 rip) {

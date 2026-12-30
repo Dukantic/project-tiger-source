@@ -115,6 +115,16 @@ typedef struct {
 
 // ------------------------------------------------------------------------------------------
 // emission helpers
+// The game draws a surface again over its own depth (lights, the first-person arm) with another vertex shader that does the
+// same position math. A driver may fuse a multiply and an add in one of the two and not in the other: the depths then
+// differ by a step and the second draw loses pixels. Vertex shaders keep every operation apart. D1_EXACT_VERTEX=0: left
+// to the driver.
+static int exact_op(const T* t, uint32_t op) {
+    static int on = -1;
+    if (on < 0) { const char* e = getenv("D1_EXACT_VERTEX"); on = !e || strcmp(e, "0"); }
+    return on && !t->ps && !t->cs && (op == SpvOpFMul || op == SpvOpFAdd || op == SpvOpFSub);
+}
+static void deco(T* t, SpvId id, uint32_t d, int n, ...);
 static SpvId emit(T* t, uint32_t op, SpvId type, int n, ...) {
     uint32_t w[16];
     int k = 0;
@@ -126,6 +136,7 @@ static SpvId emit(T* t, uint32_t op, SpvId type, int n, ...) {
     for (int i = 0; i < n; i++) w[k++] = va_arg(a, uint32_t);
     va_end(a);
     spv_emit(t->out_sec, op, w, k);
+    if (exact_op(t, op)) deco(t, id, SpvDecorationNoContraction, 0);
     return id;
 }
 static void emitv(T* t, uint32_t op, int n, ...) {
@@ -576,6 +587,7 @@ static SpvId norm(T* t, SpvId type, SpvId x, SpvId p, SpvId inv) {
     if (exact < 0) { const char* e = getenv("D1_NORM_EXACT"); exact = !e || strcmp(e, "0"); }
     if (!exact) return emit(t, SpvOpFMul, type, 2, x, inv);
     SpvId a = emit(t, SpvOpFMul, type, 2, x, p), b = emit(t, SpvOpFMul, type, 2, a, inv), sum = emit(t, SpvOpFAdd, type, 2, a, b);
+    if (exact_op(t, SpvOpFMul)) return sum;  // marked already
     deco(t, a, SpvDecorationNoContraction, 0);
     deco(t, b, SpvDecorationNoContraction, 0);
     deco(t, sum, SpvDecorationNoContraction, 0);

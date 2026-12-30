@@ -21,8 +21,15 @@ void setYh(int r, int v) {
     w(0x3D800000 | (OFF_YH / 16 + r) << 10 | CPU << 5 | v);
 }
 void fin(int d) {
-    if (precise)
-        w(0xA9000000 | ((OFF_YH / 8 + d * 2) & 0x7f) << 15 | ZR << 10 | CPU << 5 | ZR);
+    if (!precise)
+        return;
+    const int at = OFF_YH / 8 + d * 2;
+    if (at < 64) { // stp reaches 504; from xmm8 on it would wrap to before the registers
+        w(0xA9000000 | at << 15 | ZR << 10 | CPU << 5 | ZR);
+    } else {
+        w(0xF9000000 | at << 10 | CPU << 5 | ZR);
+        w(0xF9000000 | (at + 1) << 10 | CPU << 5 | ZR);
+    }
 }
 void lit(int d, const void* b) {
     Lit l;

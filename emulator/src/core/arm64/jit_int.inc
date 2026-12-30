@@ -1047,6 +1047,24 @@ void one() {
     case ZYDIS_MNEMONIC_SHLD:
     case ZYDIS_MNEMONIC_SHRD: {
         int sz = o[0].size, sf = sz == 64;
+        if (sz >= 32 && !isI(o[2]) && !need(fALL)) { // by cl, flags dead
+            const bool left = m == ZYDIS_MNEMONIC_SHLD;
+            int a = rd(o[0], 19), b = rd(o[1], 20), d = dreg(o[0], 21);
+            if (failed)
+                return;
+            // One bit, then ~cl more: right for a count of 0 too, where size - 0 would shift by 0.
+            mvn(0, 22, gid(ZYDIS_REGISTER_RCX));
+            if (left)
+                lsr(sf, 23, b, 1);
+            else
+                lsl(sf, 23, b, 1);
+            rrr(left ? 0x1AC02400 : 0x1AC02000, sf, 23, 23, 22);
+            rrr(left ? 0x1AC02000 : 0x1AC02400, sf, 24, a, gid(ZYDIS_REGISTER_RCX));
+            orr(sf, d, 24, 23);
+            if (d == 21)
+                wr(o[0], d);
+            return;
+        }
         if (sz < 32 || !isI(o[2]) || need(fCF | fOF | fPF)) {
             fail("shld");
             return;

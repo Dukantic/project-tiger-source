@@ -67,6 +67,15 @@ void* RunThread(void* arg, void* func, void* stack);
 using Hook = bool (*)(Cpu&, u64 data); // true: rip was changed, continue there
 void AddHook(u64 addr, Hook fn, u64 data, int null_guard = -1);
 
+/// Translates now, on the calling thread, what earlier runs needed (listed in the file at `path`), and adds to that
+/// file what this run needs besides. After every AddHook and patch of the guest's code. Returns how many regions.
+/// `ahead` false: only keeps the list.
+size_t TranslateAhead(const char* path, bool ahead);
+/// Writes out what the list still holds in memory.
+void SaveTranslated();
+/// Regions the guest had to wait for so far, and the time that took.
+void TranslationCounts(u64& needed, u64& ns);
+
 /// Length of the guest instruction at `addr`.
 u32 InstructionLength(u64 addr);
 
