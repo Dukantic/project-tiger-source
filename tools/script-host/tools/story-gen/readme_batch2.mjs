@@ -133,6 +133,7 @@ const SIEGE = {
   notWritten: [
     "The mission's dialogue and music sequences (the audio bundle) and the objectives' own incoming and completion lines beyond waiting on them.",
     "The final phase's objective and trigger (`phase_rasputin_final.sp_objective_goto_terminal`, `pt_end`), the boss phase's volume and nav point (`tv_core`, `np_core`) and its location row's use beyond a declaration.",
+    "What the tank's skiff brings (`sq_dropship_tank`): it flies in, waits and leaves (`strike-gen/ships.mjs`). From the content: the ways and their markers. Inferred: that the ways are its own; they are the only ones of the bundle, and the way in begins where the ship appears. Ours: the 12 s wait and at most 40 s for a flight; the squads placed beside it stay on the ground as before.",
     "The rest of the hall bundle (knights, thralls, control room squads, the core door and its monitor, the hall triggers), the boss bundle's squads the recording does not place (among them the enforcers), its spawn objects and vestige prefab, and the road bundles' ambient content.",
     "The other slice bundles (patrols, chests, thorium, events, ambient squads of the world).",
     "Checkpoints and rewards: not in the rows.",

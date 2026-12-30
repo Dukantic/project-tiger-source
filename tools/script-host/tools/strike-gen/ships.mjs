@@ -103,6 +103,17 @@ export const SHIPS = {
   },
   // Scourge of Winter: the dock
   "3a9ab084": { sq_skiff: fly(SKIFF, ["cps_skiff_enter", 3], ["cps_skiff_exit", 2]) },
+  // The road's tank, one bundle of The Dark Within, The Warmind and Siege of the Warmind
+  "51f665ba": { sq_dropship_tank: fly(SKIFF, ["dropship_entry_path", 2], ["dropship_exit_path", 1]) },
+  // Queen's Ransom: the boss's two skiffs
+  "8a595800": {
+    sq_boss_skiff01: fly(SKIFF, ["cps_enter_boss_skiff01", 1], ["cps_exit_boss_skiff01", 1]),
+    sq_boss_skiff02: fly(SKIFF, ["cps_enter_boss_skiff02", 1], ["cps_exit_boss_skiff02", 3]),
+  },
+  // The Walls Come Down: the breach
+  e5211e7b: { dropship: fly(SKIFF, ["skiff_enter", 0], ["skiff_exit", 0]) },
+  // The Wretched Eye: the bridge. The way in ends over the place where the reinforcements appear.
+  f5babc9e: { sq_oath_bridge_drop: fly(SKIFF, ["oath_skiff_enter", 1], ["oath_skiff_exit", 1]) },
   "49082d24": { sq_skiff_a: fly(SKIFF, ["cp_skiff_a", 0], ["cp_skiff_a", 0]) },
   "9243dffb": {
     sq_fallen_dropship_1: fly(SKIFF, ["cp_dropship_enter_1", 1], ["cp_dropship_exit_1", 0], "sq_fallen_m0_drop_1"),

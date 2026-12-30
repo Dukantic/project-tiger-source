@@ -35,6 +35,12 @@ const FLOWN = [
   ["strike_starfish", "enc_blast_starfish", "sq_dropship_turret", "dropship", ["dropship_entry_path_turret", 2], ["dropship_exit_path_turret", 1]],
   ["strike_starfish", "enc_blast_starfish", "sq_dropship_tank", "dropship", ["dropship_entry_path", 2], ["dropship_exit_path", 1]],
   ["act_venus_m06_ketch", "bundle_3a9ab084", "sq_skiff", "pilot", ["cps_skiff_enter", 3], ["cps_skiff_exit", 2]],
+  ...["act_cosmo_m1_dome_a", "act_cosmo_m2_dome_c", "act_cosmo_m6_rasputin"].map((world) =>
+    [world, "bundle_51f665ba", "sq_dropship_tank", "dropship", ["dropship_entry_path", 2], ["dropship_exit_path", 1]]),
+  ...[["01", 1], ["02", 3]].map(([n, out]) =>
+    ["mission_traitor", "bundle_8a595800", `sq_boss_skiff${n}`, "skiff", [`cps_enter_boss_skiff${n}`, 1], [`cps_exit_boss_skiff${n}`, out]]),
+  ["mission_beagle", "bundle_e5211e7b", "dropship", "skiff", ["skiff_enter", 0], ["skiff_exit", 0]],
+  ["strike_oath", "enc_oath_bridge", "sq_oath_bridge_drop", "skiff", ["oath_skiff_enter", 1], ["oath_skiff_exit", 1]],
 ];
 for (const [world, script, ship, member, [enter, last], [exit, out]] of FLOWN) {
   test(`${world}: ${ship} comes, waits and leaves`, () => {
@@ -57,6 +63,12 @@ test("the waits on the squads beside these ships are as they were", () => {
   assert.doesNotMatch(read("strike_dolphin_dlc03", "enc_dolphin_dome_c_dlc03"), /squads_low/);
   // a ship that sets off is the next group: the two eased waits in front of the skiffs stay eased
   assert.equal(read("strike_starfish", "enc_blast_starfish").match(/ or squads_low\(.*\)\n    sc_fly_/g)?.length, 2);
+  // the squads a ship stood beside are still placed with it, and waited for where they were
+  assert.match(read("strike_oath", "enc_oath_bridge"), /sc_fly_sq_oath_bridge_drop\.wake\(\)\n    place_squads\(\[\], \[sq_oath_bridgereinf\]\)\n    sleep_until\(squads_dead\(\[sq_oath_bridge_drop\], \[sq_oath_bridgereinf\]\)\)\n/);
+  assert.match(read("mission_beagle", "bundle_e5211e7b"), /sc_fly_dropship\.wake\(\)\n    place_squads\(\[dropship_dudes\], \[\]\)\n/);
+  for (const world of ["act_cosmo_m1_dome_a", "act_cosmo_m2_dome_c", "act_cosmo_m6_rasputin"]) {
+    assert.match(read(world, "bundle_51f665ba"), /sc_fly_sq_dropship_tank\.wake\(\)\n(?:    .*\n)*?    (?:place_squads\(\[sq_tank\], \[\]\)|sq_tank\.place\(\))\n/);
+  }
 });
 
 test("no script also places a ship it flies, or what that ship brings", () => {
