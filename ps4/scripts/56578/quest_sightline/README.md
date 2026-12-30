@@ -6,6 +6,12 @@ Kings of Decay (266, 267, 544). The way is destinypedia's (Kings of Decay): Tsug
 
 Replayed offline only so far. The phase order and the clearance conditions need a check in the game.
 
+The second phase has its own fight: `0x47a9fe94` (slice set 32), which no other world loads and no script of ours used before, so the way into the command centre was empty. In the content its spawn places lie between where the party comes in and `command_entrance_phase.end_volume`. A recording has `encounter_a_turret_squads[2]` and `encounter_a_anchor_squads[1]` fall, and no other bundle of this world has squads of those names.
+
+Before, the phase ended as soon as a player entered the command centre. It now ends at `end_volume`, the spot its waypoint leads to, so the waves of the lookout no longer start while the party is still at the way in.
+
+Ours: both groups come together once a player is in the command centre, and the phase also ends when both are dead, so a spot that is never reported does not hold the mission. When the original placed the second group is not known. The Ruling House goes through the same rooms, and there a recording shows the groups of all of them placed as the party comes in.
+
 ## Waypoints
 
 Where an objective has no navigation point row of its own, the phase scripts set its waypoint from another point row of
