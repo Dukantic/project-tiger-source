@@ -759,7 +759,7 @@ static int bind_cache(void) {
 DrawQ* d1_split;
 static _Atomic u64 g_signals;  // goes up before anything the game may take as "that memory is free": a batch (labels), ...
 void d1_split_signal(void) { atomic_fetch_add(&g_signals, 1); }  // ... an interrupt, a flip, a label written by the CPU
-static int g_early_off;  // for A/B while the game runs
+__attribute__((unused)) static int g_early_off;  // for A/B while the game runs
 static void par_batch(void);
 static void ab_turn(void);
 static void begin_batch(void) {

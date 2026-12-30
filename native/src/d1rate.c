@@ -267,7 +267,7 @@ int d1_player_pos(float pos[3]);
 static int g_slide_log;
 static struct { double began, seen, ended; float len, event, at, from[3], end[3], last[3]; int ticks; } g_slide;
 static float flat(const float* a, const float* b) { return hypotf(a[0] - b[0], a[1] - b[1]); }
-static void on_slide_tick(u64* r, float* x) {
+__attribute__((unused)) static void on_slide_tick(u64* r, float* x) {
     (void)x;
     const float* anim = (const float*)(r[13] + 0x30);  // rdx: the action; +0x30 its length, +0x34 the time in it
     double t = now_s();
@@ -301,7 +301,7 @@ static void slide_frame(void) {
 }
 
 int d1_even_starts_off;  // for A/B while the game runs
-static void on_frame_start(u64* r, float* x) {
+__attribute__((unused)) static void on_frame_start(u64* r, float* x) {
     (void)x;
     if (g_slide_log) slide_frame();
     u64 obj = r[14], table = gptr(CADENCE_PTR, 0x48), now = r[2];  // rcx, r14
