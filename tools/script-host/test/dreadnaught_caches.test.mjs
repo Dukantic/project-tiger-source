@@ -38,7 +38,7 @@ describe("The Dreadnaught's three heavy caches", () => {
     }
   });
 
-  it("each is a row of the phase bundle", () => {
+  it("each is a row of the phase bundle", { skip: !file && "D1_BUNDLES_DIR is not set" }, () => {
     const rows = readBundlesFile(file);
     for (const n of CACHES) {
       const row = rows.bundles
@@ -56,7 +56,7 @@ describe("The Dreadnaught's three heavy caches", () => {
     {
       skip:
         skip
-        ?? (!file && `D1_BUNDLES_DIR is not set to the content export folder holding ${W}.json`),
+        || (!file && `D1_BUNDLES_DIR is not set to the content export folder holding ${W}.json`),
     },
     async () => {
       const bs = await loadBullshcript();
