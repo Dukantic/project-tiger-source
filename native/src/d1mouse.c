@@ -59,6 +59,7 @@
 
 #include "d1.h"
 #include "d1abilities.h"
+#include "d1camera.h"
 #include "d1sprint.h"
 #include "d1travel.h"
 #include "settings.h"
@@ -1237,6 +1238,7 @@ static void on_cui_update(u64* r, float* x) {
     if (mode == D1_UI_MODE_MODAL || mode == D1_UI_MODE_PROMPT)
         clear_motion();
     d1_abilities_frame(mgr);
+    d1_camera_frame(mgr);
     d1_sprint_frame();
     d1_travel_frame();
 }
@@ -1762,8 +1764,7 @@ static void on_cameras(u64* r, float* x) {
     if (g_jne_nopped) *(float*)(EB + 0x18DCA70) = -1;
 }
 
-static void on_fov(u64* r, float* x) {
-    (void)x;
+static void on_fov_own(u64* r) {
     float custom = g_set.fov;
     float* slot = (float*)(EB + 0x18DCA70);
     u64 r13 = r[3], view;
@@ -1816,6 +1817,23 @@ static void on_fov(u64* r, float* x) {
     *slot = custom * ratio;
 }
 
+// 0x814BA0(view, ...) sets the frame's views up: view + 0x100 is 0 with the weapon in the player's hands, 2 behind its sights.
+static void on_view(u64* r, float* x) {
+    (void)x;
+    if (d1_camera_away()) *(u32*)(uintptr_t)(r[9] + 0x100) = 1;
+}
+
+static void on_fov(u64* r, float* x) {
+    (void)x;
+    float fov = 0;
+    on_fov_own(r);
+    d1_camera_apply(r[3], (u8*)(r + 16) + 128, &fov);  // the game's stack: trampoline.h
+    if (!(fov > 0)) return;
+    fov_jne(1);
+    *(float*)(EB + 0x18DCA70) = fov;
+    g_last_written = fov * 0.017453292f;  // so that the next frame doesn't take it for the game's
+}
+
 void d1_mouse_install(void) {
     static const u8 s_cui[11]     = {0x41, 0xC7, 0x87, 0xEC, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
     static const u8 s_kbm_sv[7]   = {0x31, 0xDB, 0x88, 0xC1, 0x4C, 0x89, 0xE0};
@@ -1846,6 +1864,8 @@ void d1_mouse_install(void) {
                    memcmp((const void*)(EB + 0x98D150ull), s_set_vis, sizeof s_set_vis) == 0;
     g_cui_set_visible_fn = g_cui_vis_ok ? cui_set_visible_eboot : NULL;
     g_kbm_gp_ok = kg && gpl;
+    static const u8 s_view[13] = {0x55, 0x48, 0x89, 0xE5, 0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x53};
+    d1_detour(0x814BA0, s_view, sizeof s_view, on_view);
     g_fov_ok = !memcmp((void*)(EB + 0x8F0308), k_jne, 2) && d1_detour(0x8E3290, s_cameras, 11, on_cameras) &&
                d1_detour(0x8F0300, s_fov, 8, on_fov);
 #ifdef __APPLE__
