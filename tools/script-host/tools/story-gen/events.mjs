@@ -70,7 +70,7 @@ export const FODDER = [6, 4]; // open values (ours): enemies that a ship brings,
 export const BETWEEN = 60; // open value (ours): the longest wait from one ship with enemies to the next
 export const PAUSE = 15; // open value (ours): and the shortest, once the last ones are beaten
 // by world and bundle: how many places it has for it
-export const WALKERS = { ambient_cosmo: { "7c2845cf": 3 }, ambient_moon: { c37ff456: 1 }, ambient_venus: { "5617fd19": 1 } };
+export const WALKERS = { ambient_cosmo: { "7c2845cf": 3 }, ambient_cosmo_plaguelands: { "e67723ab": 2, a42377f3: 2, "50b45965": 1 }, ambient_moon: { c37ff456: 1 }, ambient_venus: { "5617fd19": 1 } };
 const WALKER = "pf_event_tank_drop";
 
 // The target ("Eliminate the Target").
@@ -2008,6 +2008,8 @@ export function eventFiles(world, place, regions, patrol) {
     ...(WALKERS[world] ? [
       [`${world}_event_walker_preset.esu`, walkerPreset(world)],
       [`${world}_event_walker.esu`, walkerText(world)],
+      // a world whose Walker has no crews event has no skiff class of its own: the walker's pf_skiffs need it
+      ...(!drills.length ? [[`${world}_event_crews_skiff.esu`, skiffText(world)]] : []),
     ] : []),
     ...(TARGETS[world] ? [
       [`${world}_event_target_preset.esu`, targetPreset(world)],
