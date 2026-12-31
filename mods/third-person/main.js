@@ -9,10 +9,12 @@ let behind = false;
 
 const playing = () => mod.game.where === 'world' && !mod.game.inMenu;
 
+const place = () => mod.camera.behind(mod.settings.distance, mod.settings.height);
+
 function set(on) {
     if (on === behind) return;
     behind = on;
-    if (on) mod.camera.behind(mod.settings.distance, mod.settings.height);
+    if (on) place();
     else mod.camera.behind(false);
 }
 
@@ -22,3 +24,4 @@ mod.on('key', ev => {
     return true; // the game doesn't get this key
 });
 mod.on('game', () => { if (mod.game.where !== 'world') set(false); });
+mod.on('settings', () => { if (behind) place(); }); // a new distance shows at once
