@@ -652,6 +652,9 @@ if (($Session -in 'orbit', 'tower' -or $shared) -and -not $missionTower) {
             $env:D1_BOTS_PYTHON = $python
             $env:D1_BOTS_SCRIPT = Join-Path $Repo 'lab\crucible-bots\bodylab\matchbots.py'
         }
+        # The voices of This PC's servers follow the game language (Start-D1ContainedBoot.ps1 Get-D1VoiceManifest). d1-full-game.ps1
+        # drops an optional [emulator] knob the game's program does not name, and shadPS4 (unlike d1native) does not name this one.
+        if ($lang = $own['D1_LAUNCHER_LANGUAGE']) { $env:D1_LAUNCHER_LANGUAGE = $lang }
         & $pwsh @fullArgs
         $code = $LASTEXITCODE
         # A Guardian Rises' post-game screens in an Orbit session on This PC. The store is on, so this is the store-aware
