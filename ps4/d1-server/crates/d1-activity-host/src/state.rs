@@ -1750,11 +1750,9 @@ impl ActivityInstance {
         tracing::info!("⭐ gathered: the Lighthouse chest pays items {items:?}, stacks {stacks:?}");
         let who = crate::rewards::CharacterRef { identity: id };
         if let Some(cfg) = &self.script_config {
-            crate::script_bridge::pay_items(&cfg.rewards, &who, &items);
-            crate::script_bridge::pay_stacks(&cfg.rewards, &who, &stacks);
+            crate::script_bridge::pay_lighthouse(&cfg.rewards, &who, &items, &stacks);
         } else if let Some(forwarder) = &self.step_forwarder {
-            crate::script_bridge::pay_items(forwarder, &who, &items);
-            crate::script_bridge::pay_stacks(forwarder, &who, &stacks);
+            crate::script_bridge::pay_lighthouse(forwarder, &who, &items, &stacks);
         } else {
             tracing::warn!("gathered: no way to the player store (D1_REWARDS, D1_STORE, D1_STORE_CONTROL); nothing is paid");
         }
@@ -5338,8 +5336,8 @@ mod tests {
         std::fs::remove_file(path).unwrap();
         let lines: Vec<&str> = text.lines().collect();
         assert_eq!(lines.len(), 2, "{text}");
-        assert!(lines[0].ends_with(" completed items=111,222,333 source=chest"), "{text}");
-        assert!(lines[1].ends_with(" stacks=444:5 source=gathered"), "{text}");
+        assert!(lines[0].ends_with(" completed items=111,222,333 source=lighthouse"), "{text}");
+        assert!(lines[1].ends_with(" stacks=444:5 source=lighthouse"), "{text}");
     }
 
     #[test]
