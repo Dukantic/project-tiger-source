@@ -15,20 +15,23 @@ A run starts only in a region that has a public list. Written regions with one: 
 | Placing a group on a player or after 20 seconds; a group with no monitor row only after the wait | ours |
 | Placing a group again once every squad has been reported dead for 120 seconds (a group with a monitor row: and no player is in its volume) | ours |
 | 20 and 120 seconds (no row names a count or a time; the `_respawn_timer` rows carry no value) | open value (ours) |
-| Firing areas, squad groups, dropships and their paths, respawn timer rows | not written |
+| While a public event is on, the groups with a player near them stay, and of the others as many as make 5 squads; the rest go, and nobody comes back before it is over | ours: the game has 40 enemies out at a time in an area (seen in the game), and the groups ask for more than that |
+| The patrol beacons (`patrol_beacons[..]`), there from the start | row; the original created them so in recorded missions of these areas |
+| A beacon's terminal, what a player uses at the post | not here: the patrol's own world has it (`patrol_*`) |
+| Firing areas, squad groups, the transports of sp_fa_dropship, sp_fa_drop_arena_a, sp_fa_drop_smelter_e_a, sp_fa_drop_smelter_n_a, sp_fa_drop_smelter_w_a, amb_dropship_hanger_1, amb_dropship_tankyard_1, amb_dropship_tankyard_2, amb_dropship_upper_dock_1, amb_dropship_upper_dock_2, respawn timer rows | not written |
 
 The return needs the client's own squad reports (`held_down`): the activity host passes each member's udt 6 squad and
 monitor counts to the instance's ambient run.
 
 ## Written
 
-| Slice set | Bundle | Groups and their squads | Squads |
-| --- | --- | --- | --- |
-| 8 | `0xbf91257c` | sp_fa_dropship 3, sp_fa_lookout_a 2, sp_fa_lookout_b 1, sp_fa_shack_a 1, sp_fa_tube_a 2 | 9 |
-| 48 | `0x4feeefe9` | sp_fa_arenaext_a 1, sp_fa_arenalobby_a 2, sp_fa_base_high_a 1, sp_fa_base_low_a 1, sp_fa_base_low_b 1, sp_fa_base_mid_a 1, sp_fa_base_mid_b 1, sp_fa_cavewatch_a 1, sp_fa_drop_arena_a 1, sp_fa_drop_smelter_e_a 2, sp_fa_drop_smelter_n_a 2, sp_fa_drop_smelter_w_a 2, sp_fa_hill_a 1, sp_fa_plane_a 2, sp_fa_plane_n_a 1 | 20 |
-| 56 | `0x892918fc` | amb_dropship_hanger_1 1, amb_dropship_tankyard_1 1, amb_dropship_tankyard_2 1, amb_simple_backyard_1 1, amb_simple_backyard_2 1, amb_simple_backyard_3 1, amb_simple_building_center_1 1, amb_simple_building_left_1 1, amb_simple_building_right_1 1, amb_simple_spideryard_1 1, amb_simple_tankyard_1 1 | 11 |
-| 112 | `0xd60ec9fb` | amb_simple_banners 1, amb_simple_bridge 1, amb_simple_containers 1, amb_simple_foundry_inside 1, amb_simple_foundry_outside 1, amb_simple_foundry_sniper 1, amb_simple_kings 1, amb_simple_kings_out 1, amb_simple_passthrough 1, amb_simple_roof 1, amb_simple_shack_back 1, amb_simple_shack_side 1, amb_simple_shack_sniper 1, amb_simple_silo 1, amb_simple_silo_low 1 | 15 |
-| 136 | `0x9a3a8426` | amb_dropship_upper_dock_1 1, amb_dropship_upper_dock_2 1, amb_simple_ship_front_1 2, amb_simple_ship_frontyard_1 1, amb_simple_ship_frontyard_2 1, amb_simple_ship_side_1 2, amb_simple_under_dock_cliff_foot_1 1, amb_simple_under_dock_cliff_foot_2 1, amb_simple_under_dock_cliff_top_1 1, amb_simple_under_dock_large_cave_1 1, amb_simple_under_dock_tank_1 2, amb_simple_under_dock_tank_2 2, amb_simple_under_dock_water_front_1 1 | 17 |
+| Slice set | Bundle | Groups and their squads | Squads | Beacons |
+| --- | --- | --- | --- | --- |
+| 8 | `0xbf91257c` | sp_fa_dropship 3, sp_fa_lookout_a 2, sp_fa_lookout_b 1, sp_fa_shack_a 1, sp_fa_tube_a 2 | 9 | 0 |
+| 48 | `0x4feeefe9` | sp_fa_arenaext_a 1, sp_fa_arenalobby_a 2, sp_fa_base_high_a 1, sp_fa_base_low_a 1, sp_fa_base_low_b 1, sp_fa_base_mid_a 1, sp_fa_base_mid_b 1, sp_fa_cavewatch_a 1, sp_fa_drop_arena_a 1, sp_fa_drop_smelter_e_a 2, sp_fa_drop_smelter_n_a 2, sp_fa_drop_smelter_w_a 2, sp_fa_hill_a 1, sp_fa_plane_a 2, sp_fa_plane_n_a 1 | 20 | 0 |
+| 56 | `0x892918fc` | amb_dropship_hanger_1 1, amb_dropship_tankyard_1 1, amb_dropship_tankyard_2 1, amb_simple_backyard_1 1, amb_simple_backyard_2 1, amb_simple_backyard_3 1, amb_simple_building_center_1 1, amb_simple_building_left_1 1, amb_simple_building_right_1 1, amb_simple_spideryard_1 1, amb_simple_tankyard_1 1 | 11 | 0 |
+| 112 | `0xd60ec9fb` | amb_simple_banners 1, amb_simple_bridge 1, amb_simple_containers 1, amb_simple_foundry_inside 1, amb_simple_foundry_outside 1, amb_simple_foundry_sniper 1, amb_simple_kings 1, amb_simple_kings_out 1, amb_simple_passthrough 1, amb_simple_roof 1, amb_simple_shack_back 1, amb_simple_shack_side 1, amb_simple_shack_sniper 1, amb_simple_silo 1, amb_simple_silo_low 1 | 15 | 0 |
+| 136 | `0x9a3a8426` | amb_dropship_upper_dock_1 1, amb_dropship_upper_dock_2 1, amb_simple_ship_front_1 2, amb_simple_ship_frontyard_1 1, amb_simple_ship_frontyard_2 1, amb_simple_ship_side_1 2, amb_simple_under_dock_cliff_foot_1 1, amb_simple_under_dock_cliff_foot_2 1, amb_simple_under_dock_cliff_top_1 1, amb_simple_under_dock_large_cave_1 1, amb_simple_under_dock_tank_1 2, amb_simple_under_dock_tank_2 2, amb_simple_under_dock_water_front_1 1 | 17 | 0 |
 
 ## Left out
 
@@ -59,14 +62,14 @@ the written groups (dropships), and:
 | 48 | mimic_chest[2] | 1 | no objective of its own |
 | 48 | mimic_chest[3] | 1 | no objective of its own |
 | 48 | pf_siva_door_1 | 1 | no objective of its own |
-| 48 | pf_event_countdown_dropship_only[0] | 11 | no objective of its own |
+| 48 | pf_event_countdown_dropship_only[0] | 11 | a public event: written, in the bundle's own script (events.mjs) |
 | 48 | pf_infestation_battle_manager | 7 | no objective of its own |
 | 48 | pf_infestation_public_vip_manager | 5 | patrol mission target |
 | 56 | ambient_dropship_flyover | 1 | no objective of its own |
 | 56 | ambient_dropship_flyover_1 | 1 | no objective of its own |
 | 56 | ambient_dropship_flyover_2 | 1 | no objective of its own |
 | 56 | ambient_dropship_flyover_3 | 1 | no objective of its own |
-| 56 | pf_event_countdown_dropship_only[0] | 11 | no objective of its own |
+| 56 | pf_event_countdown_dropship_only[0] | 11 | a public event: written, in the bundle's own script (events.mjs) |
 | 56 | pf_event_countdown_dropship_only[1] | 11 | no objective of its own |
 | 56 | pf_event_tank_drop[0] | 6 | no objective of its own |
 | 56 | pf_event_tank_drop[1] | 6 | no objective of its own |
@@ -88,7 +91,7 @@ the written groups (dropships), and:
 | 112 | strike_starfish_simple[0] | 1 | strike |
 | 112 | strike_starfish_simple[1] | 1 | strike |
 | 112 | strike_starfish_simple[2] | 1 | strike |
-| 112 | pf_event_countdown_dropship_only[0] | 11 | no objective of its own |
+| 112 | pf_event_countdown_dropship_only[0] | 11 | a public event: written, in the bundle's own script (events.mjs) |
 | 112 | pf_infestation_battle_manager | 7 | no objective of its own |
 | 112 | pf_infestation_public_vip_manager | 5 | patrol mission target |
 | 112 | mimic_chest[0] | 1 | no objective of its own |

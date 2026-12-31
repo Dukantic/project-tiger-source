@@ -204,6 +204,13 @@ export const WARSATS = {
     a15f3eaf: [factions([HARVESTER, 2, 0], [CLOUD])],
     c46e75ef: [only(1, HARVESTER, 3, IN)],
   },
+  // The same Warsat event in each of the Plaguelands' three bundles (rows <event>.*): one of it, its three ships each have
+  // their own rows, eight waves. Its ship and the way its ships come in are ours; the order is the one its kin share.
+  ambient_cosmo_plaguelands: {
+    "16aa40c4": [only(1, SKIFF, 3, IN)],
+    a42377f3: [only(1, SKIFF, 3, IN)],
+    b2b85b56: [only(1, SKIFF, 3, IN)],
+  },
 };
 // How a ship comes to its one place and goes again: the "dropship" ability's names, as in ambient.mjs. A cloud only stands there.
 const HOVERS = { [SKIFF]: ["enter_45_stop", "0x63C56F3B"], [HARVESTER]: ["enter_45_stop", "0x63C56F3B"], [TOMB_SHIP]: ["enter_1", "exit_1"] };
