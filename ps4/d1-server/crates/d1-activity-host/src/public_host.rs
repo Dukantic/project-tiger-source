@@ -229,7 +229,8 @@ pub fn grow_knob() -> bool {
 /// The group of the mission's own rows, which a public instance never lists.
 pub const MISSION_GROUP: u32 = 0x4786_c0e0;
 
-/// The world a destination's public regions are slice sets of (`slice-sets.tsv`).
+/// The world a destination's public regions are slice sets of (`slice-sets.tsv`); its ambient
+/// script runs in the destination's public instances (`D1_AH_PUBLIC_AMBIENT`).
 pub fn ambient_world_of(d: Destination) -> Option<&'static str> {
     match d {
         Destination::Earth => Some("ambient_cosmo"),
@@ -237,21 +238,19 @@ pub fn ambient_world_of(d: Destination) -> Option<&'static str> {
         Destination::Venus => Some("ambient_venus"),
         Destination::Mars => Some("ambient_mars"),
         Destination::Dreadnaught => Some("ambient_hiveship"),
-        Destination::Plaguelands => None,
+        Destination::Plaguelands => Some("ambient_cosmo_plaguelands"),
     }
 }
 
-/// The world whose tables hold a destination's public regions. The Plaguelands' ambient world is
-/// here only: its scripts do not run in a public instance ([`ambient_world_of`]).
+/// The world whose tables hold a destination's public regions (every destination has one).
 fn table_world_of(d: Destination) -> &'static str {
-    ambient_world_of(d).unwrap_or("ambient_cosmo_plaguelands")
+    ambient_world_of(d).unwrap()
 }
 
 /// The region's grown list: the first list's rows (their records unchanged), then the rows of the
 /// slice set's authoritative bundle tags (the tags after its global ones) that name this bubble or
 /// every bubble (`lookup_bubble` -1) and carry an A value type (`:10` or `:11`), the mission group
-/// left out, no row twice. `None` for a social space, a destination with no ambient world, or a
-/// region the tables do not have.
+/// left out, no row twice. `None` for a social space or a region the tables do not have.
 pub fn grown_list(list: &PublicRegionList, worlds: &crate::generated::GeneratedWorlds) -> Option<Vec<SensorClientRef>> {
     let InstanceKey::Bubble { destination, region } = list.key else { return None };
     let world = table_world_of(destination);
@@ -1460,8 +1459,7 @@ impl PublicHost {
     }
 
     /// `D1_AH_PUBLIC_AMBIENT`: start the instance's ambient run, once (a run that is up, or that
-    /// found no script, is left as it is). The shared bridge's own bundle start is not touched. A
-    /// destination with no ambient world starts nothing and says so.
+    /// found no script, is left as it is). The shared bridge's own bundle start is not touched.
     fn start_ambient(&self, key: InstanceKey, host_id: u64, bundles: &[u32], now: Instant) {
         let Some(make) = self.ambient.clone() else { return };
         let InstanceKey::Bubble { destination, region } = key else { return };
@@ -2971,6 +2969,54 @@ mod tests {
         assert_eq!(sidecar.lock().unwrap().launches, 1, "one run per instance");
         let squad = first.iter().find(|c| c.name_hash == t::AMBIENT_BUNDLE && c.name_sub == t::AMBIENT_SQUAD_INDEX).expect("listed");
         assert!(squad.a_value.is_some(), "its first full list carries the current value");
+    }
+
+    /// A Plaguelands public instance of slice set 8 gets that world and its bundles, as any other
+    /// destination's instance does of its region's.
+    #[test]
+    fn a_plaguelands_instance_of_slice_set_8_runs_the_plaguelands_world_and_its_bundles() {
+        use crate::script_bridge::{ambient_test_support as t, HostMsg};
+        let key = InstanceKey::Bubble { destination: Destination::Plaguelands, region: 8 };
+        let mut text: String = (0..16).map(|i| format!("0xeaaf16e2 0xc {i} 1 1\n")).collect();
+        text.push_str(&format!("{:#x} 0x1 {} 1 1\n{:#x} 0x1 9 1 1\n", t::AMBIENT_BUNDLE, t::AMBIENT_SQUAD_INDEX, t::AMBIENT_BUNDLE));
+        let list = PublicRegionList::parse(key, "t", &text);
+        let log: Frames = Arc::default();
+        let l = log.clone();
+        let encode: PersonalEncoder = Arc::new(move |_, clients| {
+            l.lock().unwrap().push(clients.to_vec());
+            Ok(vec![0x8])
+        });
+        let bridge = Arc::new(Mutex::new(crate::public_events::RecordingBridge::default()));
+        let services = OpenWorldServices { bridge: bridge.clone(), rewards: Arc::new(Mutex::new(crate::open_world::LoggedRewards)) };
+        let mut p = host_with(&[(key, Ok(vec![0x8]))])
+            .with_personal_frames(&[list.clone()], encode)
+            .with_open_world(&[list], services);
+        let sidecar = Arc::new(Mutex::new(t::Log::default()));
+        let s = sidecar.clone();
+        p = p.with_ambient_scripts(Arc::new(move || t::bridge(&s, true)));
+        let (host, mission) = (0xD1A0_0000_0000_0C01, 0xD1A0_0000_0000_0C02);
+        let (img, _) = key_join(mission, 1);
+        let now = Instant::now();
+        p.set_peer_slot(Some(0));
+        p.on_join(&img, "plaguelands_patrol", host, now);
+        // The instance is the Plaguelands' bubble 1, and it got its region list.
+        let mut udt21 = vec![0u8; 0x220];
+        udt21[0x158..0x15C].copy_from_slice(&8u32.to_le_bytes());
+        udt21[0x15C..0x160].copy_from_slice(&0x811C_9DC5u32.to_le_bytes());
+        assert!(matches!(p.on_slice_report("plaguelands_patrol", &udt21, host, None, now), Some(Ok(_))));
+        assert_eq!(p.registry().lock().unwrap().get(host).unwrap().key, key);
+        assert_eq!(log.lock().unwrap().last().unwrap().len(), 18, "the 16 player records and the ambient bundle's squad rows");
+        assert_eq!(p.ambient_started(), Some(false), "the run is up, its scripts not yet started");
+        let mut then = now;
+        for _ in 0..40 {
+            then += std::time::Duration::from_millis(250);
+            p.tick(then);
+        }
+        assert_eq!(p.ambient_started(), Some(true));
+        assert!(matches!(&sidecar.lock().unwrap().sent[0], HostMsg::Hello { activity, .. } if activity == "ambient_cosmo_plaguelands"), "the Plaguelands' world");
+        let delta = p.take_routed_delta();
+        let squad = delta.iter().find(|c| c.name_hash == t::AMBIENT_BUNDLE && c.name_sub == t::AMBIENT_SQUAD_INDEX).expect("the squad row goes out");
+        assert!(squad.a_value.is_some(), "with a value");
     }
 
     #[test]
