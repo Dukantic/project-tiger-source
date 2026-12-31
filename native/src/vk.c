@@ -1448,6 +1448,9 @@ static int dev_init(void) {
         g_eds3 = 0;
     }
 #endif
+#ifdef __APPLE__
+    d1_up_set_vulkan(gipa, vk.inst);
+#endif
     d1_up_start(vk.inst, vk.dev, vk.pd, gdpa);
     vk.timeline = f12.timelineSemaphore;
     vkGetDeviceQueue(vk.dev, vk.qfam, 0, &vk.q);
