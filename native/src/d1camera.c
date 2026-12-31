@@ -28,6 +28,7 @@ static atomic_int g_face;     // 0: no panorama; 1 to 6: that picture
 static atomic_int g_behind;   // the game's own view, seen from behind and above
 static float g_behind_way, g_behind_up;
 static int g_wait, g_asked;
+static atomic_int g_moved, g_missed;  // third person's frames, seen from behind and left alone
 
 static void reset(void) {
     g_taken = 0;
@@ -65,7 +66,8 @@ void d1_camera_behind(int on, float distance, float up) {
     g_behind_way = distance, g_behind_up = up;
     atomic_store(&g_behind, !!on);
     pthread_mutex_unlock(&g_lock);
-    if (!!on != was) d1_log("[camera] %s", on ? "third person" : "the game's own");
+    if (on) d1_log("[camera] third person, %.0f m behind and %.0f m above", distance, up);
+    else if (was) d1_log("[camera] the game's own, after %d frames from behind and %d left alone", atomic_exchange(&g_moved, 0), atomic_exchange(&g_missed, 0));
 }
 
 int d1_camera_panorama(void) {
@@ -87,15 +89,31 @@ static void look(float yaw, float pitch, float ahead[3], float up[3]) {
     up[0] = -sp * cy, up[1] = -sp * sy, up[2] = cp;
 }
 
+static int near_place(const u8* a, const u8* b) {
+    float p[3], q[3];
+    memcpy(p, a, sizeof p);
+    memcpy(q, b, sizeof q);
+    for (int i = 0; i < 3; i++)
+        if (!(fabsf(p[i] - q[i]) < 10)) return 0;  // metres; not a number: no
+    return 1;
+}
+
 void d1_camera_apply(u64 camera, u8* stack, float* fov) {
     int face = atomic_load_explicit(&g_face, memory_order_relaxed);
     int behind = atomic_load_explicit(&g_behind, memory_order_relaxed);
     if ((!face && !d1_camera_is_free() && !behind) || !d1_mem_valid(camera, CAMERA_SIZE)) return;
     float ahead[3], up[3];
     u8* c = (u8*)(uintptr_t)camera;
-    if (memcmp(stack + STACK_PLACE, c + PLACE, 8)) return;  // across and along; the game may have raised it off the ground
+    int third = behind && !face && !d1_camera_is_free();
+    // across and along; the game may have raised it off the ground. In third person it may also have moved it a little
+    // to the side (0x8F37D0, by the camera's own offset at 0x774), as it does while the Guardian moves.
+    if (third ? !near_place(stack + STACK_PLACE, c + PLACE) : memcmp(stack + STACK_PLACE, c + PLACE, 8)) {
+        if (third) g_missed++;
+        return;
+    }
     pthread_mutex_lock(&g_lock);
-    if (behind && !face && !d1_camera_is_free()) {
+    if (third) {
+        g_moved++;
         // third person: the game's own place and way of this frame, seen from behind and above. The way ahead
         // and up stay the game's, so the Guardian still moves, aims and shoots, and the HUD stays.
         float place[3];
