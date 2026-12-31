@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// d1native: a camera of its own, away from the Guardian, and pictures all the way round, for the mods (d1mods.c,
-// ../../mods/free-camera). Build 56578.
+// d1native: a camera of its own, away from the Guardian, pictures all the way round, and the Guardian seen
+// from behind, for the mods (d1mods.c, ../../mods/free-camera, ../../mods/third-person). Build 56578.
 //
 // At 0x8F0300 (d1mouse.c, on_fov) the game has worked out where its camera is and which way it looks, and is about to use it:
 // the way ahead and the way up lie in the camera (r13), the place on its stack, from where 0x8F0E7B puts it into the camera less
@@ -25,6 +25,8 @@ static float g_fly[3];        // asked for, not flown yet
 static int g_taken;           // the place is the game's camera's, as it was when this began
 static atomic_int g_free;
 static atomic_int g_face;     // 0: no panorama; 1 to 6: that picture
+static atomic_int g_behind;   // the game's own view, seen from behind and above
+static float g_behind_way, g_behind_up;
 static int g_wait, g_asked;
 
 static void reset(void) {
@@ -57,6 +59,15 @@ void d1_camera_turn(float dx, float dy) {
     pthread_mutex_unlock(&g_lock);
 }
 
+void d1_camera_behind(int on, float distance, float up) {
+    pthread_mutex_lock(&g_lock);
+    int was = atomic_load(&g_behind);
+    g_behind_way = distance, g_behind_up = up;
+    atomic_store(&g_behind, !!on);
+    pthread_mutex_unlock(&g_lock);
+    if (!!on != was) d1_log("[camera] %s", on ? "third person" : "the game's own");
+}
+
 int d1_camera_panorama(void) {
     pthread_mutex_lock(&g_lock);
     int start = !atomic_load(&g_face) && !d1_shot_busy();
@@ -78,11 +89,25 @@ static void look(float yaw, float pitch, float ahead[3], float up[3]) {
 
 void d1_camera_apply(u64 camera, u8* stack, float* fov) {
     int face = atomic_load_explicit(&g_face, memory_order_relaxed);
-    if ((!face && !d1_camera_is_free()) || !d1_mem_valid(camera, CAMERA_SIZE)) return;
+    int behind = atomic_load_explicit(&g_behind, memory_order_relaxed);
+    if ((!face && !d1_camera_is_free() && !behind) || !d1_mem_valid(camera, CAMERA_SIZE)) return;
     float ahead[3], up[3];
     u8* c = (u8*)(uintptr_t)camera;
     if (memcmp(stack + STACK_PLACE, c + PLACE, 8)) return;  // across and along; the game may have raised it off the ground
     pthread_mutex_lock(&g_lock);
+    if (behind && !face && !d1_camera_is_free()) {
+        // third person: the game's own place and way of this frame, seen from behind and above. The way ahead
+        // and up stay the game's, so the Guardian still moves, aims and shoots, and the HUD stays.
+        float place[3];
+        memcpy(ahead, c + AHEAD, sizeof ahead);
+        memcpy(up, c + UP, sizeof up);
+        memcpy(place, stack + STACK_PLACE, sizeof place);
+        for (int i = 0; i < 3; i++) place[i] += -ahead[i] * g_behind_way + up[i] * g_behind_up;
+        memcpy(stack + STACK_PLACE, place, sizeof place);
+        memset(stack + STACK_BACK, 0, 4);  // the game takes ahead times BACK off: nothing left to take off
+        pthread_mutex_unlock(&g_lock);
+        return;
+    }
     if (!g_taken) {
         memcpy(g_place, stack + STACK_PLACE, sizeof g_place);
         memcpy(ahead, c + AHEAD, sizeof ahead);
@@ -117,11 +142,19 @@ void d1_camera_apply(u64 camera, u8* stack, float* fov) {
     pthread_mutex_unlock(&g_lock);
 }
 
-int d1_camera_away(void) { return d1_camera_is_free() || atomic_load_explicit(&g_face, memory_order_relaxed); }
+int d1_camera_away(void) {
+    return d1_camera_is_free() || atomic_load_explicit(&g_face, memory_order_relaxed) ||
+           atomic_load_explicit(&g_behind, memory_order_relaxed);
+}
+
+// the HUD is away only when the camera has left the Guardian altogether; third person keeps it
+static int hud_away(void) {
+    return d1_camera_is_free() || atomic_load_explicit(&g_face, memory_order_relaxed);
+}
 
 void d1_camera_frame(u64 cui_manager) {
     static int away;
-    int now = d1_camera_away();
+    int now = hud_away();
     if (now || away) d1_hud_show(cui_manager, !now);  // every frame: the game makes its HUD anew
     away = now;
 }

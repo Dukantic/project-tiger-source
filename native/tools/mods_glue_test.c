@@ -67,6 +67,7 @@ void d1_sprint_cooldown(int on) { cooldown = on; }
 void d1_sprint_frame(void) {}
 int d1_camera_is_free(void) { return 0; }
 void d1_camera_turn(float dx, float dy) { (void)dx; (void)dy; }
+void d1_camera_behind(int on, float distance, float up) { (void)on; (void)distance; (void)up; }
 void d1_camera_free(int on) { (void)on; }
 void d1_camera_fly(float a, float r, float u) { (void)a; (void)r; (void)u; }
 int d1_camera_panorama(void) { return 0; }

@@ -26,6 +26,7 @@ int d1_camera_away(void) { return 0; }
 void d1_camera_apply(u64 camera, u8* stack, float* fov) { (void)camera, (void)stack, (void)fov; }
 int d1_camera_is_free(void) { return 0; }
 void d1_camera_turn(float dx, float dy) { (void)dx; (void)dy; }
+void d1_camera_behind(int on, float distance, float up) { (void)on; (void)distance; (void)up; }
 void d1_travel_frame(void) {}                    // tools/travel_test.c
 void d1_code_poke(u64 addr, const void* bytes, u32 n) { (void)addr; (void)bytes; (void)n; }
 int d1_detour(u64 va, const u8* span, u32 len, void (*cb)(u64* regs, float* xmm)) {
