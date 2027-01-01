@@ -1668,6 +1668,11 @@ const MEDALS: [&str; 27] = [
     "fireteam_deathless", "bronze_tier", "silver_tier", "gold_tier",
 ];
 
+/// The words for a finished run: 150 kills, and no death (a wipe starts the board again, so it says so itself).
+fn run_words(score: &MissionScore, wiped: bool) -> impl Iterator<Item = &'static str> {
+    [("brutal_efficiency", score.kills >= 150), ("indestructible", score.deaths == 0 && !wiped)].into_iter().filter(|w| w.1).map(|w| w.0)
+}
+
 /// The [`MEDALS`] and Orbs of one udt 18 chain, each as often as it lists it.
 fn medal_names(incidents: &IncidentCatalog, image: &[u8], n: u32) -> Vec<&'static str> {
     use crate::incident_catalog::fnv1;
@@ -1764,6 +1769,16 @@ pub(crate) fn pay_stacks(rewards: &Mutex<dyn ActivityRewards + Send>, who: &Char
     if let Ok(mut rewards) = rewards.lock() {
         if let Err(e) = rewards.gathered(who, stacks) {
             tracing::warn!("gathered stacks for {who:?}: {e}");
+        }
+    }
+}
+
+/// What a chest or a node pays, and its word for the goals that count it ([`crate::gather::word`]).
+pub(crate) fn pay_gathered(rewards: &Mutex<dyn ActivityRewards + Send>, who: &CharacterRef, stacks: &[(u32, u32)], word: Option<&str>) {
+    pay_stacks(rewards, who, stacks);
+    if let (Some(word), Ok(mut rewards)) = (word, rewards.lock()) {
+        if let Err(e) = rewards.medal(who, word, 0) {
+            tracing::warn!("{word} for {who:?}: {e}");
         }
     }
 }
@@ -2951,6 +2966,8 @@ pub struct ScriptBridge {
     restart_arrivals: std::collections::BTreeSet<Option<[u8; 8]>>,
     /// The tick of the last of them.
     restart_arrived_at: u32,
+    /// How far each player's own game says it is with a restart ([`Self::client_restart`]).
+    client_restarts: HashMap<Option<[u8; 8]>, ClientRestart>,
     /// Who was in the activity when the restart began: whoever joins later loads the new world by itself.
     restart_party: std::collections::BTreeSet<Option<[u8; 8]>>,
     /// The squads and named members the scripts wrote in this phase, and the objects they made in it: a wipe takes them away.
@@ -3460,6 +3477,7 @@ impl ScriptBridge {
             wipe_back: false,
             wipe_joined: false,
             restart_arrivals: Default::default(),
+            client_restarts: HashMap::new(),
             restart_arrived_at: 0,
             restart_party: Default::default(),
             phase_placed: Default::default(),
@@ -6661,6 +6679,18 @@ impl ScriptBridge {
         }
     }
 
+    /// The reporting member's game says how far it is with a restart.
+    pub fn client_restart(&mut self, own: ClientRestart) {
+        self.client_restarts.insert(self.reporter, own);
+    }
+
+    /// Somebody's game is still in this wipe's restart: it counts its screen in frames, so a slow PC takes longer than any clock here.
+    fn restart_running(&self) -> bool {
+        self.restart.is_some_and(|r| {
+            self.present().any(|p| self.client_restarts.get(&player_key_bytes(p)).is_some_and(|c| c.state != 0 && c.epoch == r.epoch))
+        })
+    }
+
     /// Whether the reset list's repeat still waits for a player: a game that is changing areas drops the list, and
     /// without it the Guardian never comes back (lab kf160re: 3.1 s for the change, the repeat after 1.5 s). So does one
     /// that gets the list together with the membership that lets it out of its black screen: hence the gap after that.
@@ -6796,7 +6826,7 @@ impl ScriptBridge {
         // LAB: no respawn 15 s after the lifetime 3 (17 good wipes on servers and lab: 5.0-6.8 s; a hung one never
         // reports): nobody came back, or the wipe would be over. It is run again while a whole try still fits the window, so the client isn't left in its black
         // screen until it goes to Orbit; then it is given up, so it doesn't hold the lifetime and later wipes forever.
-        let deadline = self.respawn_deadline();
+        let deadline = self.respawn_deadline() + if self.restart_running() { WIPE_SLOW_GAME } else { 0 };
         if w.step >= WIPE_STEPS.len() && tick >= w.start + WIPE_STEPS[WIPE_STEPS.len() - 1] + deadline {
             let start = tick + WIPE_ROW_DELAY;
             let live = self.run.as_ref().is_some_and(|r| r.started && !r.ended && !r.complete && r.halted.is_none());
@@ -7275,6 +7305,17 @@ impl ScriptBridge {
                         for h in stood_in.into_iter().chain(playlist) {
                             if let Err(e) = rewards.activity_completed_aside(c, h) {
                                 tracing::warn!("completion aside of {h:#010x} for {c:?}: {e}");
+                            }
+                        }
+                    }
+                }
+                // What a strike bounty asks of the whole run; told under the playlist, as the completion is.
+                if let Ok(mut rewards) = self.config.rewards.lock() {
+                    for c in present_of(&self.players, &self.left_players) {
+                        let score = crate::scoreboard_rows::native_identity(&c.identity).and_then(|i| run.score.get(&i)).copied().unwrap_or_default();
+                        for word in run_words(&score, run.wiped) {
+                            if let Err(e) = rewards.medal(c, word, playlist.unwrap_or(run.activity.hash)) {
+                                tracing::warn!("{word} for {c:?}: {e}");
                             }
                         }
                     }
@@ -8255,6 +8296,9 @@ impl WorldRestart {
 /// Deciseconds after the lifetime 3 by which the client's respawn must have come (15 s; the capture's
 /// was 4.6-4.8 s, 17 good wipes on servers and lab took 5.0-6.8 s). LAB: ours.
 pub const WIPE_RESPAWN_DEADLINE: u32 = 150;
+/// How much longer when a player's game says it is still restarting: a raid's 16 s screen at 15 frames a second (ours). Without it
+/// the whole wipe ran a second time over a party that was about to stand up.
+const WIPE_SLOW_GAME: u32 = 160;
 /// How often a wipe that brought nobody back is run in all, and the deciseconds from the first countdown's start within
 /// which every try must end (ours; the 56578 client gives up after 120 s).
 const WIPE_TRIES: u32 = 3;
@@ -14617,6 +14661,13 @@ pub(crate) mod tests {
 
     /// A death in a public area starts none, by a report or by the scripts; back in the mission's own area one does.
     #[test]
+    fn a_finished_run_says_150_kills_and_no_death() {
+        let words = |kills, deaths, wiped| run_words(&MissionScore { kills, deaths, ..Default::default() }, wiped).collect::<Vec<_>>();
+        assert_eq!(words(150, 0, false), ["brutal_efficiency", "indestructible"]);
+        assert!(words(149, 1, false).is_empty() && words(0, 0, true).is_empty());
+    }
+
+    #[test]
     fn nobody_in_a_public_area_is_wiped() {
         let shared = Arc::new(Mutex::new(Shared::default()));
         let mut rig = WipeRig::new(&shared, true);
@@ -15290,6 +15341,24 @@ pub(crate) mod tests {
         rig.b.own_rules = true;
         rig.b.encoders.set_rows_activities(vec![12]);
         assert!(!rig.b.raid_rules(), "a mission keeps the recorded times");
+    }
+
+    #[test]
+    fn a_slow_game_that_is_still_restarting_is_not_wiped_twice() {
+        let shared = Arc::new(Mutex::new(Shared::default()));
+        for (state, other_epoch, more) in [(4, 0, WIPE_SLOW_GAME), (0, 0, 0), (4, 1, 0)] {
+            let mut rig = WipeRig::new(&shared, true);
+            rig.b.on_client_message(&incident(2079, None), 165, HOST, rig.t);
+            rig.step(0.1 * (WIPE_ROW_DELAY + WIPE_STEPS[0] + 5) as f32, &shared);
+            let r = rig.b.world_restart().expect("a restart");
+            rig.b.reporter = rig.b.players.first().and_then(player_key_bytes);
+            rig.b.client_restart(ClientRestart { state, epoch: r.epoch.wrapping_add(other_epoch) });
+            while rig.b.wipe_tries < 2 {
+                rig.step(0.1, &shared);
+            }
+            let last = WIPE_STEPS[WIPE_STEPS.len() - 1] - WIPE_STEPS[0] + WIPE_RESPAWN_DEADLINE + more;
+            assert!((rig.tick() - r.tick).abs_diff(last) <= 2, "state {state}: {} instead of {last}", rig.tick() - r.tick);
+        }
     }
 
     #[test]

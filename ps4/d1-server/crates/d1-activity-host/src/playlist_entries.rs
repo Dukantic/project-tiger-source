@@ -165,6 +165,12 @@ impl PlaylistEntries {
         Self::parse(&read("playlist-entries.tsv")?, &read("playlist-flags.tsv")?, wanted, set)
     }
 
+    /// The same lists with the flags of an Iron Banner week served too.
+    pub fn in_iron_banner(mut self) -> Self {
+        self.set.insert(d1_bap::iron_banner::ON);
+        self
+    }
+
     /// Every list: the playlist's hash and index, and for each entry in the client's order its activity, its weight and whether
     /// what it waits for holds with the flags the server serves.
     #[allow(clippy::type_complexity)]
@@ -196,7 +202,8 @@ impl PlaylistEntries {
     /// What `playlist` plays on the host that `salt` stands for, at `now` (unix seconds): the same for everybody who joins it.
     pub fn pick(&self, playlist: u32, salt: u64, now: u64) -> Option<Picked> {
         let (index, list) = self.lists.get(&playlist)?;
-        let week = self.weeks_flags(list, now);
+        let mut week = self.weeks_flags(list, now);
+        week.extend(d1_bap::iron_banner::flags(now)); // as the responder serves them
         let on = |f: u16| {
             self.set.contains(&f) || week.contains(&f) || self.dates.get(&f).is_some_and(|d| d.iter().any(|(from, until)| until.is_none() && *from <= now))
         };

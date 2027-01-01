@@ -40,7 +40,7 @@ The Hive boss uses its room's first wave for support because the captured routes
 
 The round's objective counts the waves on the screen (0 to 3; a boss round has no counter). In level 28 Variks' Servitor (the row
 o_warden, 3 m past each field door) floats in the way until he has spoken (recorded: device position 0.05 with the
-round, 1 after 14.6 s); his gift (wardens_gift)
+round, 1 after 14.6 s; no boss round orders him, so he is not placed there); his gift (wardens_gift)
 stands in the room from wave 3 on, after Project Golden Age's notes. Level 41 (row 335) runs the same rounds.
 The first wave's rank and file come again with waves 2 and 3 (ours: the captures list a squad only where it is first seen).
 
@@ -50,7 +50,7 @@ captures show 10 to 26 s); the round's objective; ${OURS.roundSeqAfter} s later 
 \`seq_wave_start_<faction>\`, wave 2 ${OURS.wave2AfterStart} s later together with the twist (destroy: \`*_destroy_objects_twist\`; defend: \`twist_disarm_*\`; vip:
 \`twist_vip_*\`; each ends with \`seq_success\`), then wave 3, then \`seq_round_end\`. Round 1 never has a twist. A boss round plays the boss's
 intro cinematic and line at the cue, places the boss squad ${OURS.bossAfterCue} s after it, holds him still (\`temper_freeze\`) from about ${OURS.freezeAfterBoss} s later
-until the film is reported over, lets him go and fades the screen back in at that moment (${OURS.filmLimit} s at most, ours), and places the adds about ${OURS.addsAfterCue} s after the cue, never before the film is over. The treasure room:
+until the film is reported over, lets him go and fades the screen back in ${OURS.afterFilm} s later (${OURS.filmLimit} s at most for the film; both ours), and places the adds about ${OURS.addsAfterCue} s after the cue, never before the film is over. The treasure room:
 the last airlock, \`seq_victory\`, the chests, \`seq_treasure_room\`; it ends when a player is in its volume or the chest is used (ours), and then
 sets the activity complete.
 

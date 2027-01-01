@@ -84,10 +84,11 @@ def open_field(final):
     if final:
         ${f}_dome.create()
         ${f}_dome.set_device_position(0)
-    o_warden.create()
-    o_warden.set_device_position(0.05)  # recorded, in all five rounds
-    o_door_block.create()
-    o_door_block_1.create()
+    else:
+        o_warden.create()
+        o_warden.set_device_position(0.05)  # recorded: in every round with waves, in no boss's
+        o_door_block.create()
+        o_door_block_1.create()
     ${field}.set_device_position(1)
 ${places.map(p => `    ${p}.create()`).join("\n")}
 
@@ -158,10 +159,10 @@ export function rotation(rounds, timing, twistSeq) {
       `sleep(${timing.roundSeqAfter})`, start(line),
       ...dispatch(key, h => [`${h}.open_field(${last})`]), `sleep_until(${seq}.done_${line}())`,
       ...dispatch(key, (h, f) => last ? [
-        `${h}.clear_way()`, `${h}.enter_field()`, start("music_cue"), `${h}.r5_cinematic()`, start(`seq_${f}_boss`),
+        `${h}.enter_field()`, start("music_cue"), `${h}.r5_cinematic()`, start(`seq_${f}_boss`),
         `${h}.open_hatch()`, `sleep(${timing.bossAfterCue})`, `${h}.r5_boss()`,
         `sleep(${timing.freezeAfterBoss})`, `${h}.r5_boss_freeze()`,
-        `sleep_until_timeout(${h}.r5_film_over(), ${timing.filmLimit})`, `${h}.r5_boss_free()`,
+        `sleep_until_timeout(${h}.r5_film_over(), ${timing.filmLimit})`, `sleep(${timing.afterFilm})`, `${h}.r5_boss_free()`,
         `${h}.clear_hatch()`, `${h}.r5_fade()`, `sleep_until(${h}.r5_adds_time())`, `${h}.r5_adds()`,
         `sleep_until(${h}.r5_boss_down())`, `${h}.r5_adds_kill()`, "sleep(0.8)",
       ] : [`fight_${f}(${n === 1 ? "0" : seq + ".task" + (n - 1)})`]),

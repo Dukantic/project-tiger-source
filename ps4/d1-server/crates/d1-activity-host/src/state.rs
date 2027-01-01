@@ -940,6 +940,8 @@ pub struct ActivityInstance {
     gather_rewards: bool,
     lighthouse_chest: crate::gather::LighthouseChest,
     gathered: std::collections::HashSet<[u32; 3]>,
+    /// The Strange Coins the level 28 Prison's chests paid in this visit.
+    prison_coins: u32,
     /// Connection/world-local observations. Decoder errors and backlog hold kill gates.
     member_progress: std::collections::HashMap<(u32, i16), MemberProgress>,
     rifle_requested: bool,
@@ -1346,6 +1348,7 @@ impl ActivityInstance {
             gather_rewards: crate::gather::knob(),
             lighthouse_chest: crate::gather::LighthouseChest::from_env(),
             gathered: Default::default(),
+            prison_coins: 0,
             step_kills: std::env::var("D1_AH_STEP_KILLS").is_ok_and(|v| v.trim() == "1"),
             member_progress: Default::default(),
             rifle_requested: false,
@@ -1690,7 +1693,7 @@ impl ActivityInstance {
                     if let Some((_, place)) = crate::gather::report(image) {
                         self.gathered.insert(place);
                     }
-                    self.pay_opened(o, image);
+                    self.pay_opened(o, image, types);
                     self.keep_gold_chest(types);
                 }
                 crate::world_loot::Report::Again(o) => tracing::info!("gathered: {o:?}: this player opened it before; nothing is paid"),
@@ -1716,7 +1719,7 @@ impl ActivityInstance {
         if self.gathered.len() >= crate::gather::PLACES_MAX || !self.gathered.insert(place) {
             return tracing::info!("gathered: {opened:?} at {at:?}: paid before (or {} places paid already)", crate::gather::PLACES_MAX);
         }
-        self.pay_opened(opened, image);
+        self.pay_opened(opened, image, types);
         self.keep_gold_chest(types);
     }
 
@@ -1829,17 +1832,24 @@ impl ActivityInstance {
         Some(says)
     }
 
-    fn pay_opened(&self, opened: crate::gather::Opened, image: &[u8]) {
+    fn pay_opened(&mut self, opened: crate::gather::Opened, image: &[u8], types: &[u32]) {
         let (Some(id), Some((_, place))) = (self.joined_identity().map(<[u8]>::to_vec), crate::gather::report(image)) else { return };
         let at = place.map(f32::from_bits);
         let who = crate::rewards::CharacterRef { identity: id };
+        let roll = std::hash::BuildHasher::hash_one(&std::collections::hash_map::RandomState::new(), place);
+        let hash = crate::activity_driver::Framework::get().and_then(|fw| self.framework_hash(fw)).or(self.followed.map(|(h, _)| h)).unwrap_or(0);
+        let prison = matches!(opened, crate::gather::Opened::PrisonBigChest | crate::gather::Opened::PrisonChest);
+        let coins = (prison && hash == crate::gather::PRISON_28).then(|| crate::gather::prison_28_coins(opened, self.prison_coins, roll));
+        self.prison_coins += coins.unwrap_or(0);
+        let coins = coins.map(|n| (crate::gather::STRANGE_COIN, n));
         if opened == crate::gather::Opened::PrisonBigChest {
-            let hash = crate::activity_driver::Framework::get().and_then(|fw| self.framework_hash(fw)).or(self.followed.map(|(h, _)| h)).unwrap_or(0);
-            tracing::info!("⭐ gathered: {opened:?} at {at:?} in {hash:#010x}");
+            tracing::info!("⭐ gathered: {opened:?} at {at:?} in {hash:#010x}, coins {coins:?}");
             if let Some(cfg) = &self.script_config {
                 crate::script_bridge::pay_prison_chest(&cfg.rewards, &who, hash);
+                crate::script_bridge::pay_stacks(&cfg.rewards, &who, coins.as_slice());
             } else if let Some(forwarder) = &self.step_forwarder {
                 crate::script_bridge::pay_prison_chest(forwarder, &who, hash);
+                crate::script_bridge::pay_stacks(forwarder, &who, coins.as_slice());
             }
             return;
         }
@@ -1852,13 +1862,17 @@ impl ActivityInstance {
             }
             return;
         }
-        let roll = std::hash::BuildHasher::hash_one(&std::collections::hash_map::RandomState::new(), place);
-        let stacks = crate::gather::pays(opened, crate::open_world::Destination::from_world_name(&self.activity_name), roll);
+        let mut stacks = crate::gather::pays(opened, crate::open_world::Destination::from_world_name(&self.activity_name), roll);
+        if let Some(coins) = coins {
+            stacks.retain(|s| s.0 != coins.0);
+            stacks.push(coins);
+        }
         tracing::info!("⭐ gathered: {opened:?} at {at:?} on {:?}: {stacks:?}", self.activity_name);
+        let word = crate::gather::word(opened, types);
         if let Some(cfg) = &self.script_config {
-            crate::script_bridge::pay_stacks(&cfg.rewards, &who, &stacks);
+            crate::script_bridge::pay_gathered(&cfg.rewards, &who, &stacks, word);
         } else if let Some(forwarder) = &self.step_forwarder {
-            crate::script_bridge::pay_stacks(forwarder, &who, &stacks);
+            crate::script_bridge::pay_gathered(forwarder, &who, &stacks, word);
         } else {
             tracing::warn!("gathered: no way to the player store (D1_REWARDS, D1_STORE, D1_STORE_CONTROL); nothing is paid");
         }
@@ -2015,6 +2029,9 @@ impl ActivityInstance {
                 self.client_restart = own;
                 if let Some(c) = self.crucible.as_mut() {
                     c.client_restart(own, now);
+                }
+                if let Some(b) = self.script_bridge.as_ref() {
+                    b.client_restart(own);
                 }
             }
             let token = struct_image.get(ReplicateMembership::MEMBER_REQUEST_TOKEN).copied().unwrap_or(0);
@@ -2992,6 +3009,7 @@ impl ActivityInstance {
                 self.rifle_requested = false;
                 self.trigger_reports.clear();
                 self.gathered.clear();
+                self.prison_coins = 0;
                 (self.in_world, self.list_sends, self.list_answered) = (false, (0, 0), None);
                 let mission = match crate::public_host::role_of_join(struct_image) {
                     crate::public_host::HostRole::PublicInstance { mission_host, .. } => Some(mission_host),
@@ -3514,7 +3532,10 @@ impl ActivityInstance {
         }
         let Some(bridge) = self.script_bridge.as_ref() else { return };
         let region = match bridge.phase_region() {
-            Some(region) => region,
+            Some(region) => {
+                self.spawn_phase = bridge.phase_name_hash();
+                region
+            }
             None => {
                 let Some((phase, area)) = crate::encounter_framework::ActivityRun::checkpoint_phase(def, fw.store.as_ref(), hash, leader, now) else { return };
                 let Some(region) = self.script_config.as_ref().and_then(|c| c.activities.get(&self.activity_index)).and_then(|a| a.region_named(&area)) else {
@@ -3523,6 +3544,8 @@ impl ActivityInstance {
                 };
                 tracing::info!("⭐ {} begins at the checkpoint: phase {phase}, region {region}", def.id);
                 bridge.set_start_phase(std::collections::HashMap::from([(self.activity_index, phase)]));
+                let name = def.script.as_ref().and_then(|s| s.phases.get(phase as usize));
+                self.spawn_phase = name.map(|n| crate::incident_catalog::fnv1(n));
                 region
             }
         };
@@ -5426,7 +5449,7 @@ mod tests {
         i.gather_rewards = true;
         i.activity_name = "patrol_deltas_com01".into();
         let path = std::env::temp_dir().join(format!("d1-gather-{}-{}", std::process::id(), now.elapsed().as_nanos()));
-        i.set_step_forwarder(crate::reward_forward::GrantForwarder::new(&path));
+        i.set_step_forwarder(crate::reward_forward::GrantForwarder::new(&path).with_kill_xp(true));
         let report = |types: &[u32], opener: u64, place: [f32; 3], bytes: u32| {
             let mut body = [0u8; 74];
             for (at, bits, v) in [(225, 64, opener), (460, 32, place[0].to_bits().into()), (492, 32, place[1].to_bits().into()), (524, 32, place[2].to_bits().into())] {
@@ -5460,12 +5483,21 @@ mod tests {
         let until = Instant::now() + Duration::from_secs(5);
         let text = loop {
             let text = std::fs::read_to_string(&path).unwrap_or_default();
-            if text.matches('\n').count() == 5 { break text; }
+            if text.matches('\n').count() == 7 { break text; }
             assert!(Instant::now() < until, "{text:?}");
             std::thread::sleep(Duration::from_millis(5));
         };
         std::fs::remove_file(path).unwrap();
-        let [chest, gold, gone, node, ghost] = text.trim().lines().collect::<Vec<_>>()[..] else { panic!("{text}") };
+        // The level 28 Prison's three chests, one report repeated.
+        (i.step_forwarder, i.activity_name, i.followed) = (None, "arena_champion".into(), Some((crate::gather::PRISON_28, 27)));
+        for (chest, x) in [(1742, -5.0), (1741, -1.2), (1742, 2.6), (1742, 2.6)] {
+            i.on_client_message(&report(&[1851, chest], OWN, [x, -422.0, 0.0], 74), now);
+        }
+        assert!(i.gathered.len() == 3 && (3..=7).contains(&i.prison_coins), "{}", i.prison_coins);
+        i.on_client_message(&join, now);
+        assert_eq!(i.prison_coins, 0);
+        let [chest, counted, gold, gone, node, picked, ghost] = text.trim().lines().collect::<Vec<_>>()[..] else { panic!("{text}") };
+        assert!(counted.ends_with(" medal chest") && picked.ends_with(" medal node"), "{counted} {picked}");
         assert!(gold.ends_with(" source=gold-chest chest=gold:earth:276"), "{gold}");
         assert!(gone.ends_with(" discovered 276"), "{gone}");
         assert!(ghost.starts_with("as ") && ghost.ends_with(" found 1225"), "{ghost}");
@@ -8750,7 +8782,7 @@ mod tests {
         assert_eq!(lists(true, "patrol_deltas_com01", false, true, false), 6, "an answer from before the world was built");
     }
 
-    /// #2076: a raid begins at the encounter its first player reached this week, in that encounter's area.
+    /// #2076: a raid begins at the encounter its first player reached this week, in that encounter's area and at its own spawn point.
     #[test]
     fn a_raid_begins_at_the_checkpoint_of_the_week() {
         use crate::activity_driver::Framework;
@@ -8764,22 +8796,26 @@ mod tests {
             store.save(Checkpoint { key: CheckpointKey { character: player, activity_hash: hash }, encounter_index, encounter_id: encounter.into(), week });
             let fw = Framework { lib: lib.clone(), store, rewards: None, loot_push: None, hash_of_index: [(index, hash)].into() };
             let mut cfg = crate::script_bridge::tests::test_config(Arc::new(Mutex::new(crate::open_world::LoggedRewards)));
-            cfg.activities.insert(index, crate::script_bridge::tests::profile_activity(index).0);
+            let activity = crate::script_bridge::tests::profile_activity(index).0;
             let (mut i, _) = instance();
+            i.activity_name = activity.activity.clone();
+            cfg.activities.insert(index, activity);
             i.set_activity_index(index);
             i.set_script_bridge(Arc::new(cfg));
+            i.spawn_transitions = true;
             i.begin_raid_at(&fw, who, now);
-            i.start_region.map(|(r, _)| r)
+            i.start_region
         };
         let week = reset_week(now);
         let (crota, vault, fall, wrath) = (0x6D7C_C3BC, 0x9E80_E7C7, 0x3C98_FF0B, 0x19A3_BC56);
-        assert_eq!(begins(15, crota, "crota", week, player), Some(32));
-        assert_eq!(begins(12, vault, "templar", week, player), Some(128));
-        assert_eq!(begins(12, vault, "atheon", week, player), Some(144));
-        assert_eq!(begins(621, fall, "golgoroth", week, player), Some(32));
-        assert_eq!(begins(621, fall, "oryx", week, player), Some(120));
-        assert_eq!(begins(622, wrath, "vosik", week, player), Some(192));
-        assert_eq!(begins(622, wrath, "aksis", week, player), Some(72));
+        assert_eq!(begins(15, crota, "crota", week, player), Some((32, 0x10be_84b5)));
+        assert_eq!(begins(12, vault, "templar", week, player), Some((128, 0x6bd1_1a08)));
+        assert_eq!(begins(12, vault, "atheon", week, player), Some((144, 0x3d67_a168)));
+        assert_eq!(begins(621, fall, "golgoroth", week, player), Some((32, 0x2ec7_c3bd)));
+        assert_eq!(begins(621, fall, "oryx", week, player), Some((120, 0x896d_d4a5)));
+        assert_eq!(begins(622, wrath, "vosik", week, player), Some((192, 0x94da_5263)));
+        assert_eq!(begins(622, wrath, "perfection-complex", week, player), Some((184, 0x3416_7400)), "before the drop: below it is no ground to stand on");
+        assert_eq!(begins(622, wrath, "aksis", week, player), Some((72, 0x471a_d214)));
         assert_eq!(begins(15, crota, "crota", week - 1, player), None, "last week's");
         assert_eq!(begins(15, crota, "crota", week, player + 1), None, "somebody else's");
     }

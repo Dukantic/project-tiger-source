@@ -133,7 +133,6 @@ The placeholders' values are all in `rewards/placeholders.rs`. A test checks thi
 | `loot.per_player` | Each fireteam member rolls separately | D1's personal loot; `loot-and-rewards.md` design | community |
 | `currency.caps` | Wallet caps = `maxStackSize`: Glimmer 25,000, Legendary Marks 200, Silver Dust 250, planetary materials 200 | Manifest | verified |
 | `currency.overflow` | Amounts over a cap are lost | | community |
-| `currency.marks_weekly_cap` | 100 Legendary Marks a week from activities; dismantling isn't counted | The Year 2 figure; needs evidence for 2.6 | placeholder |
 | `currency.scope.glimmer` | Glimmer is account-wide | Client bucket table (slot 308, scope 1) | verified |
 | `currency.scope` | Marks and Silver Dust are account-wide; materials are per character | | community |
 | `currency.dismantle.silver` | Silver Dust engram items give 1 Silver Dust, Icy armour 5, Dusty Iron armour 1 | Patch notes 2.6.0, 2.4.1.1 (item sets from cryptarch-guide) | verified |
@@ -159,13 +158,15 @@ The placeholders' values are all in `rewards/placeholders.rs`. A test checks thi
 | `reputation.bonus` | A worn class item's Champion perk, and a reputation booster for two hours, each give 10 % more of their reputation | The texts name no number; 10 % is a player's memory of the class items | placeholder |
 | `radiant_light` | After a cleared Nightfall every gain of experience is 25 % more until the weekly reset (Radiant Light) | The perk's text (1578005732) has no number; 25 % is Project Golden Age's, from play and the wiki | placeholder |
 | `records.book_points` | 1,000 book progression per record | Needs evidence | placeholder |
+| `find.drop` | An enemy kill leaves the Resupply Codes, Ether Seeds, Black Wax Idol or Blue Polyphage of its race 14 times in 2,046 | 34 live sessions, 51539: 14 of the kills left a faction item; that it was these: inferred, needs evidence | placeholder |
+| `find.glimmer` | While one of them is on, one kill of its race in three pays 3 to 30 Glimmer | The items' texts say that they pay, for ten minutes; how much and how often needs evidence | placeholder |
 | `records.rewards` | Rank rewards from the manifest, each claimed once | Manifest | verified |
 | `quests.advance` | A step completes with its objectives; the next in the questline follows | Manifest (questline order) | community |
 
 Count:
 - 24 verified;
 - 21 community;
-- 27 placeholder.
+- 28 placeholder.
 
 ## Evidence needed, by rule
 
