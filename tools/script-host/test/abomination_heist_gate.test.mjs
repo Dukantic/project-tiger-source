@@ -15,7 +15,38 @@ const world = "strike_turtle_dlc03";
 const folder = fileURLToPath(new URL(`../../../ps4/scripts/56578/${world}/`, import.meta.url));
 const skip = !findBullshcript() ? "no built BullShcript checkout" : bundlesPathFor(world) ? false : "no content export (set D1_BUNDLES_DIR)";
 const UPPER = 0xa576c04e;
+const LOW = 0x256fec07;
 const LOCKS = ["o_gate_lock01", "o_gate_lock02", "o_gate_lock03"];
+
+// A session of one phase, keeping the rows changes of one bundle: [row name, kind, state].
+const hop = async (phaseIndex, bundle) => {
+  const bs = await loadBullshcript();
+  const bundles = readBundlesFile(bundlesPathFor(world));
+  const { scripts } = synthesiseLifetimeBinders(ScriptSet.fromDir(bs.api, folder), bundles);
+  const s = await ActivitySession.create({ activity: world, bs, bundles, emit: () => undefined, incidents: IncidentTable.load(), phaseIndex, scripts });
+  assert.deepEqual(s.loaded().compile_errors, []);
+  const rows = bundles.bundles.flatMap((b) => b.rows.map((r) => ({ ...r, bundle: b.bundle >>> 0 })));
+  const kindType = { hopOn: 24, objectFilter: 33 };
+  const changes = [];
+  const send = (msg) => {
+    for (const m of s.handle(msg)) {
+      for (const c of m.type === "rows" ? m.changes : []) {
+        const t = kindType[c.kind];
+        if (t === undefined || c.item.bundle >>> 0 !== bundle) continue;
+        const row = rows.find((r) => r.bundle === bundle && r.typeId === t && r.typeIndex === c.item.typeIndex);
+        if (row) changes.push([row.name, c.kind, c.state]);
+      }
+    }
+  };
+  let now = 0;
+  const wait = (seconds) => { for (let i = 0; i < seconds * s.tickHz; i++) send({ type: "tick", now: ++now }); };
+  const trigger = (name) => { const r = rows.find((x) => x.name === name || x.name.endsWith(`.${name}`)); send({ type: "trigger", bundle: r.bundle, type_index: r.typeIndex }); };
+  send({ type: "start" });
+  send({ type: "player_spawned", key: "0" });
+  wait(10);
+  return { changes, trigger, wait };
+};
+const hopOn = (changes, name) => changes.filter(([n, k]) => n === name && k === "hopOn").map(([, , s]) => s);
 
 const open = async (phaseIndex) => {
   const bs = await loadBullshcript();
@@ -93,5 +124,16 @@ describe("The Abomination Heist: the gate to the lower citadel", { skip }, () =>
       assert.deepEqual(t.shut(), []);
       assert.equal(t.phases.at(-1), "phase02");
     }
+  });
+});
+
+describe("The Abomination Heist: the lower citadel's grounded hop-on", { skip }, () => {
+  it("the lower citadel's grounded one takes the jump once the party is in the volume", async () => {
+    const t = await hop(2, LOW);
+    t.wait(5);
+    assert.equal(hopOn(t.changes, "ho_grounded").length, 0, "not before the party is in the volume");
+    t.trigger("pt_grounded");
+    t.wait(5);
+    assert.ok(hopOn(t.changes, "ho_grounded").some((s) => s.filter), "on the players the filter names");
   });
 });

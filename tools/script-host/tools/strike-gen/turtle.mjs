@@ -236,15 +236,19 @@ def boss_cleared():
     },
     {
       bundle: LO,
-      header: `The lower citadel: the encounter of phase02, in the bundle ${LO} (slice set 40). The hall (wizards, fodder, captains, Fallen), the floor (boomers, fodder, snipers) and its reinforcements, the balcony (knights, fodder, wizards), the skiff ambush with its shanks, the agitator wizards and the tomb wizard, and the two door blockers. The rows hold Hive and Fallen squads side by side with no suffix to tell the variants apart, so all of them are placed. Authored from the row names; the order is ours. Not written: the two seraph turrets, the grounded hop-on and its trigger, the bone traps, the cutter-platform objects, the cutter-start monitor, the no-spawn and spawn-override volumes, the kill volumes, the ammo drops and the squad groups (the rows list no children). The tendril clouds are made by objects.mjs.`,
+      header: `The lower citadel: the encounter of phase02, in the bundle ${LO} (slice set 40). The hall (wizards, fodder, captains, Fallen), the floor (boomers, fodder, snipers) and its reinforcements, the balcony (knights, fodder, wizards), the skiff ambush with its shanks, the agitator wizards and the tomb wizard, and the two door blockers. The rows hold Hive and Fallen squads side by side with no suffix to tell the variants apart, so all of them are placed. Authored from the row names; the order is ours. The grounded hop-on (the rows ho_grounded, pt_grounded, of_grounded and tv_grounded of this bundle, the world's only grounded rows) takes the jump away from whoever of_grounded names — the players kept in the volume tv_grounded, as the grotto of quest_bonzo_dlc01 arms its set of the same names — once the party is in the volume (the trigger pt_grounded), and the jump comes back when the fights are done; both moments are ours, there is no capture of this strike. Not written: the two seraph turrets, the bone traps, the cutter-platform objects, the cutter-start monitor, the no-spawn and spawn-override volumes, the kill volumes, the ammo drops and the squad groups (the rows list no children). The tendril clouds are made by objects.mjs.`,
       body(e) {
         e.bools.push("lower_done = false");
+        e.trig("pt_grounded");
+        e.decl("hop_on", "ho_grounded");
+        e.decl("object_filter", "of_grounded");
         e.trig("pt_floor_reinf", "pt_skiff_reinf", "pt_door_blockers");
         e.member("sq_tomb_wizard__wizard");
         return `def begin_hall():
     sc_lower.wake()
 
 script sc_lower():
+    sc_grounded.wake()
     ${e.F(/^sq_hall_(wizard|fodder|captain)(_d)?$/, /^sq_hall_fallen(_fodder)?$/)}
     ${e.F(/^sq_floor_(boomer|fodder|sniper|fallen_fodder)(_d)?$/)}
     sleep_until(pt_floor_reinf.is_triggered())
@@ -257,6 +261,17 @@ script sc_lower():
     wait_fall(sq_tomb_wizard__wizard)
     sleep_until(${e.D(/^sq_agitators_wizard(_d)?$/, "sq_tomb_wizard", /^sq_blocker_(hive|fallen)$/)})
     lower_done = true
+
+# The grounded hop-on: the jump is taken away once the party is in the volume, and comes back when the fights are done. Both moments ours: no capture of this strike.
+script sc_grounded():
+    sleep_until_timeout(pt_grounded.is_triggered(), 600)  # ours: the hop-on goes on in any case, nobody outside the volume loses the jump
+    of_grounded.clear()
+    of_grounded.add_all_players()
+    of_grounded.keep_in(tv_grounded)  # ours: only who is in the volume
+    ho_grounded.set_filter(of_grounded)
+    sleep_until(lower_done)
+    of_grounded.clear()
+    ho_grounded.clear_filter()
 
 def lower_cleared():
     return lower_done`;

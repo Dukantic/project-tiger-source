@@ -8,13 +8,22 @@
 # its reinforcements, the balcony (knights, fodder, wizards), the skiff ambush with its shanks,
 # the agitator wizards and the tomb wizard, and the two door blockers. The rows hold Hive and
 # Fallen squads side by side with no suffix to tell the variants apart, so all of them are placed.
-# Authored from the row names; the order is ours. Not written: the two seraph turrets, the
-# grounded hop-on and its trigger, the bone traps, the cutter-platform objects, the cutter-start
-# monitor, the no-spawn and spawn-override volumes, the kill volumes, the ammo drops and the squad
-# groups (the rows list no children). The tendril clouds are made by objects.mjs.
+# Authored from the row names; the order is ours. The grounded hop-on (the rows ho_grounded,
+# pt_grounded, of_grounded and tv_grounded of this bundle, the world's only grounded rows) takes
+# the jump away from whoever of_grounded names — the players kept in the volume tv_grounded, as
+# the grotto of quest_bonzo_dlc01 arms its set of the same names — once the party is in the volume
+# (the trigger pt_grounded), and the jump comes back when the fights are done; both moments are
+# ours, there is no capture of this strike. Not written: the two seraph turrets, the bone traps,
+# the cutter-platform objects, the cutter-start monitor, the no-spawn and spawn-override volumes,
+# the kill volumes, the ammo drops and the squad groups (the rows list no children). The tendril
+# clouds are made by objects.mjs.
 
 @activity_bundle("enc_turtle_lowercitadel_dlc03")
 bool lower_done = false
+trigger_volume tv_grounded
+player_trigger pt_grounded bind(tv_grounded)
+hop_on ho_grounded
+object_filter of_grounded
 trigger_volume tv_floor_reinf
 player_trigger pt_floor_reinf bind(tv_floor_reinf)
 trigger_volume tv_skiff_reinf
@@ -455,6 +464,7 @@ script sc_lower():
     pt_floor_reinf.reset()
     pt_skiff_reinf.reset()
     pt_door_blockers.reset()
+    sc_grounded.wake()
     fight([sq_hall_wizard, sq_hall_fodder, sq_hall_captain, sq_hall_fallen_fodder, sq_hall_fallen], [])
     fight([sq_floor_boomer, sq_floor_fodder, sq_floor_sniper, sq_floor_fallen_fodder], [])
     sleep_until(pt_floor_reinf.is_triggered())
@@ -469,6 +479,18 @@ script sc_lower():
     wait_fall(sq_tomb_wizard__wizard)
     sleep_until(squads_dead([sq_agitators_wizard, sq_tomb_wizard, sq_blocker_hive, sq_blocker_fallen], []))
     lower_done = true
+
+# The grounded hop-on: the jump is taken away once the party is in the volume, and comes back when the fights are done. Both moments ours: no capture of this strike.
+script sc_grounded():
+    pt_grounded.reset()
+    sleep_until_timeout(pt_grounded.is_triggered(), 600)  # ours: the hop-on goes on in any case, nobody outside the volume loses the jump
+    of_grounded.clear()
+    of_grounded.add_all_players()
+    of_grounded.keep_in(tv_grounded)  # ours: only who is in the volume
+    ho_grounded.set_filter(of_grounded)
+    sleep_until(lower_done)
+    of_grounded.clear()
+    ho_grounded.clear_filter()
 
 def lower_cleared():
     return lower_done
