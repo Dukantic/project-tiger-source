@@ -8695,6 +8695,24 @@ fn completed_activity(cmd: &Command) -> Option<u16> {
     }
 }
 
+/// The XP-first profile (issue 1444): `done`, the completed profile, with the completion's markers
+/// taken back out — the completed byte, the reward's completion subs and the activity table's own
+/// completion byte — so the client's end-screen collector, which stops at the completion, counts
+/// the XP from this push first. `pre` is the profile as it was before the completion. The XP was
+/// computed once, by the completion itself, so both pushes together pay what one push would have.
+fn xp_first_profile(done: &[u8], pre: &[u8], reward: Option<&progression::Reward>, activity: u16) -> Vec<u8> {
+    let mut mid = done.to_vec();
+    mid[layout::ACTIVITY_COMPLETED] = pre[layout::ACTIVITY_COMPLETED];
+    for &(sub, _) in reward.iter().flat_map(|r| r.subs.iter()) {
+        mid[layout::COMPLETIONS + sub as usize] = pre[layout::COMPLETIONS + sub as usize];
+    }
+    if let Some(own) = progression::completion_from_table()
+        .then(|| progression::own_completion_sub(activity, reward)).flatten() {
+        mid[layout::COMPLETIONS + own as usize] = pre[layout::COMPLETIONS + own as usize];
+    }
+    mid
+}
+
 fn run_command_inner(cmd: Command) -> anyhow::Result<String> {
     let m = current_store().ok_or_else(|| anyhow::anyhow!("the store is off"))?;
     match &cmd {
@@ -8899,6 +8917,23 @@ fn run_command_inner(cmd: Command) -> anyhow::Result<String> {
         (None, None) => anyhow::bail!("no served profile to edit"),
     };
     let xp_before = view(|s| progression::total_xp(&obj, &s.curves)).unwrap_or(0);
+    // Issue 1444: the client's end-screen collector adds XP from profile updates while the activity
+    // runs and stops when it is completed, so XP that arrives with the completion is never counted.
+    // A completion of the run's activity that pays XP pushes twice: the same profile with the
+    // completion's markers taken out (activity still running) first, the completed one after. One
+    // owed computation either way, so the total is what one push would have paid, for every kind.
+    let mut xp_first: Option<(u16, progression::Reward, Vec<u8>)> = None;
+    if let Command::Complete(a) = &cmd {
+        let s = m.lock().map_err(|_| anyhow::anyhow!("poisoned"))?;
+        let in_run = s.chr().current.as_ref().is_some_and(|c| c.activity == *a)
+            && progression::activity_record(&obj).is_some_and(|(i, _)| i == *a);
+        let reward = s.rewards.0.get(a).filter(|r| r.xp.is_some()).cloned();
+        if in_run {
+            if let Some(reward) = reward {
+                xp_first = Some((*a, reward, obj.clone()));
+            }
+        }
+    }
     let what = {
         let s = m.lock().map_err(|_| anyhow::anyhow!("poisoned"))?;
         edit_profile(&mut obj, &cmd, &s)?
@@ -8907,6 +8942,14 @@ fn run_command_inner(cmd: Command) -> anyhow::Result<String> {
         log_light_override_off();
     }
     let (encoded, _) = crate::vendor::encode(&oracle, "0x80801743", &obj, &crate::vendor::unique_name("store-control-out"))?;
+    let mut mid = None;
+    if let Some((a, reward, pre)) = &xp_first {
+        let earned = view(|s| progression::total_xp(&obj, &s.curves)).unwrap_or(0).saturating_sub(xp_before);
+        if earned > 0 {
+            let mid_obj = xp_first_profile(&obj, pre, Some(reward), *a);
+            mid = Some(crate::vendor::encode(&oracle, "0x80801743", &mid_obj, &crate::vendor::unique_name("store-control-out"))?.0);
+        }
+    }
     // The XP this command earned goes to the equipped subclass too, in the same save and push.
     let mut subclass = None;
     if subclass_levels() && !matches!(cmd, Command::SetXp(_)) {
@@ -8930,6 +8973,10 @@ fn run_command_inner(cmd: Command) -> anyhow::Result<String> {
     drop(ops);
     for e in &events {
         tracing::warn!("      💾 {e}");
+    }
+    // It only feeds the end screen: the completed profile goes out even if this one cannot.
+    if let Some(Err(e)) = mid.as_ref().map(|e| write_push_with_item(e, None)) {
+        tracing::warn!("      ⛔ the XP before the completion was not pushed ({e:#})");
     }
     write_push_with_item(&encoded, subclass.as_ref().map(|(i, e)| (*i, e.as_slice())))?;
     // The balance is in the account object, not the profile: published as a grant's wallet is.
@@ -13873,6 +13920,70 @@ mod tests {
         let paid = run(&mut s, Command::Complete(29));
         std::env::remove_var("D1_ACTIVITY_GLIMMER");
         assert_eq!((paid, s.currency(GLIMMER_CONTENT)), (Some(1_000), 1_000), "a Guardian who never held any");
+    }
+
+    /// Issue 1444, per kind of ClearXp: the XP-first push (the completed profile with the
+    /// completion's markers out) carries what one completion pays, and the completed push adds
+    /// nothing more — the total is main's, for every kind.
+    fn xp_first_push_pays_what_main_pays(xp: progression::ClearXp, activity: u16, subs: &[(u16, u8)], again: bool, label: &str) {
+        let curves = Curves::load();
+        let mut pre = vec![0u8; layout::OBJECT_BYTES];
+        progression::start_activity(&mut pre, activity).unwrap();
+        if again {
+            // the activity's own completion flag already at 2: the clear is a repeat
+            let (_, kind, sub) = crate::tables::tables().activities.get(&activity).and_then(|a| a.completion).expect("a completion sub");
+            assert_eq!(kind, 3, "{label}");
+            pre[layout::COMPLETIONS + sub as usize] = 2;
+        }
+        let reward = progression::Reward { subs: subs.to_vec(), xp: Some(xp), ..Default::default() };
+        let before = progression::total_xp(&pre, &curves);
+        // main: one completion, one push
+        let mut main = pre.clone();
+        let (_, main_grant) = progression::complete_activity(&mut main, &curves, activity, Some(&reward), Some(0), 0).unwrap();
+        let main_paid = progression::total_xp(&main, &curves) - before;
+        // the fix: the same one completion, and the XP-first push derived from its profile
+        let mut done = pre.clone();
+        let (_, done_grant) = progression::complete_activity(&mut done, &curves, activity, Some(&reward), Some(0), 0).unwrap();
+        let mid = xp_first_profile(&done, &pre, Some(&reward), activity);
+        assert_eq!(progression::total_xp(&mid, &curves) - before, main_paid, "{label}: the first push carries what main pays");
+        assert_eq!(progression::total_xp(&done, &curves) - before, main_paid, "{label}: the completed push adds nothing more");
+        assert_eq!(mid[layout::ACTIVITY_COMPLETED], 0, "{label}: the activity is still running in the first push");
+        assert_eq!(done[layout::ACTIVITY_COMPLETED], 1, "{label}");
+        for &(sub, value) in subs {
+            assert_eq!(mid[layout::COMPLETIONS + sub as usize], pre[layout::COMPLETIONS + sub as usize], "{label}: sub {sub} out of the first push");
+            assert_eq!(done[layout::COMPLETIONS + sub as usize], value, "{label}: sub {sub} set by the completion");
+        }
+        assert_eq!(done_grant.is_some(), main_grant.is_some(), "{label}");
+    }
+
+    #[test]
+    fn the_xp_first_push_pays_what_main_pays_in_all() {
+        let _env = crate::ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        xp_first_push_pays_what_main_pays(progression::ClearXp::InAll(900), 164, &[(40, 2), (673, 1)], false, "InAll");
+    }
+
+    #[test]
+    fn the_xp_first_push_pays_what_main_pays_full() {
+        let _env = crate::ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        xp_first_push_pays_what_main_pays(progression::ClearXp::Full(2_400), 27, &[(145, 2)], false, "Full");
+    }
+
+    #[test]
+    fn the_xp_first_push_pays_what_main_pays_cut() {
+        let _env = crate::ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        xp_first_push_pays_what_main_pays(progression::ClearXp::Cut(2_000), 174, &[(56, 2)], false, "Cut");
+    }
+
+    #[test]
+    fn the_xp_first_push_pays_what_main_pays_first_time() {
+        let _env = crate::ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        xp_first_push_pays_what_main_pays(progression::ClearXp::First(1_800, 500), 166, &[(42, 2)], false, "First first time");
+    }
+
+    #[test]
+    fn the_xp_first_push_pays_what_main_pays_first_again() {
+        let _env = crate::ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        xp_first_push_pays_what_main_pays(progression::ClearXp::First(1_800, 500), 166, &[(42, 2)], true, "First again");
     }
 
     /// Run fg2h: the activity host's `completed TARGET HASH` line (the scripts' activity_complete)
