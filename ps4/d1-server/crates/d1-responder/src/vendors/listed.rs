@@ -9,15 +9,21 @@
 //!
 //! What goes in, by the vendors' own definitions:
 //! - **5602** and **3223**: the rank packages of Variks (Judgment's Tribute) and Petra (the Queen's Blessing), while one waits;
+//! - **5600** and **5601**: Variks' two packages for the Challenge of the Elders, while one waits ([`crate::investment::elders`]);
 //! - always, ours, as what the original asked for is in no data: **3285**, Petra takes Etheric Light as a donation; **6691 to
 //!   6694**, Zavala's SIVA Crisis bounties, and **5804**, **5810**, **5842**, **5871**, Lord Shaxx's four of one match type each (the
 //!   manifest says both lists offer all four at a time); **6929**, two Perfected Ornaments for an Age of Triumph one at Shiro-4;
+//! - always too, what came with an edition or an order nobody can buy any more (#1990), ours to give to everybody: **5022**, The Taken
+//!   King's Collector's Edition (three emotes, three shaders, three class items); **6032** to **6034**, the Rise of Iron orders' Iron
+//!   Gjallarwing, Gjallar Horn and Iron Gjallarhorn. The collections offer them by these flags;
 //! - one flag for each of Tyra Karn's three lists of Iron Lord artifacts, a new one every week. Which ones is ours. 5987 is on
 //!   for everybody already, so Memory of Felwinter is always there;
 //! - **776** and one flag for each of Xûr's Exotic Gear lists, on his weekend: a weapon, a piece of armour for each class, an
 //!   Exotic engram and a Legacy engram. Without 776 he lists all of them. Which ones is ours: what he had is in no data;
 //! - the quests [`crate::investment::starter_quest::late_offers`] opens, added by the store;
-//! - in the Iron Banner's week what [`d1_bap::iron_banner`] says: the event, and what its vendor sells.
+//! - in the Iron Banner's week what [`d1_bap::iron_banner`] says: the event, and what its vendor sells;
+//! - while a seasonal event is on what [`d1_bap::seasons`] says: the event's quests and goods at Eva Levante, Amanda Holliday and
+//!   Lord Shaxx, and the Festival's at a dozen others.
 
 use std::collections::BTreeMap;
 
@@ -28,7 +34,7 @@ pub const FIELD: usize = 12;
 const COUNT: usize = 8;
 const PLACES: usize = 64;
 
-const ALWAYS: [u16; 10] = [3285, 5804, 5810, 5842, 5871, 6691, 6692, 6693, 6694, 6929];
+const ALWAYS: [u16; 14] = [3285, 5022, 5804, 5810, 5842, 5871, 6691, 6692, 6693, 6694, 6929, 6032, 6033, 6034];
 const TYRAS_ARTIFACTS: [&[u16]; 3] = [&[5986, 5990, 5992], &[5988, 5989], &[5985, 5991]];
 const XUR_PICKS: u16 = 776;
 const XUR: u8 = 5;
@@ -51,6 +57,7 @@ fn xur_lists() -> [Vec<u16>; 6] {
 pub fn flags(attributes: &BTreeMap<String, Value>, rank: impl Fn(&str) -> Option<u32>, now: i64) -> Vec<u16> {
     let t = crate::tables::tables();
     let mut out = crate::investment::packages::waiting_flags(attributes, rank);
+    out.extend(crate::investment::elders::flags(attributes));
     out.extend(ALWAYS);
     if super::schedule::xur_present(t, now / 60) {
         out.push(XUR_PICKS);
@@ -59,7 +66,8 @@ pub fn flags(attributes: &BTreeMap<String, Value>, rank: impl Fn(&str) -> Option
     }
     let week = super::schedule::period(now / 60, 7 * 1440, WEEKLY_RESET);
     out.extend(TYRAS_ARTIFACTS.iter().map(|list| list[week.rem_euclid(list.len() as i64) as usize]));
-    out.extend(d1_bap::iron_banner::flags(u64::try_from(now).unwrap_or(0)));
+    let unix = u64::try_from(now).unwrap_or(0);
+    out.extend(d1_bap::iron_banner::flags(unix).into_iter().chain(d1_bap::seasons::flags(unix)));
     out
 }
 

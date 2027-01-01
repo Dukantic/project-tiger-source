@@ -69,12 +69,12 @@ sleep_until(sp_cinematic_bookend.done())`,
       name: "phase_plains_intro",
       region: "plains",
       short: "the vent, the control",
-      comment: `the plains. Two objectives in the order one run of the live capture shows them, both served in slice 144: the vent and the control (neither has a trigger of its own; each has a placement, sp_placement_vent and sp_placement_control, an object with its filter in the plains bundle). The phase's triggers (pt_dunes, pt_control, pt_control_near, each with its volume) are read from the names (ours): the party reaching the dunes is what starts the plains' squads. The vent objective is done and the control's announced when the vent's scan ends (3 s after the use), and the control's object is placed 1.8 s later (ours); pt_control_near is declared and not waited on. A recording of the original has the vent used and, about 25 s later, the control's object and the holo control move (the cage, the door and the lights follow 3 s after), which with our 6 + 14 s puts the start about 5 s after the vent; pt_control is declared and not waited on. Each placement is placed as its objective starts and the objective is done once a player has used it (ours). What using them does in the world is not written.`,
+      comment: `the plains. Two objectives in the order one run of the live capture shows them, both served in slice 144: the vent and the control (neither has a trigger of its own; each has a placement, sp_placement_vent and sp_placement_control, an object with its filter in the plains bundle). The phase's triggers (pt_dunes, pt_control, pt_control_near, each with its volume) are read from the names (ours): the party reaching the dunes is what starts the plains' squads. The vent objective is done and the control's announced when the vent's scan ends (3 s after the use), and the control's object is placed 1.8 s later (ours); pt_control and pt_control_near stand in for dunes run past (ours). A recording of the original has the vent used and, about 25 s later, the control's object and the holo control move (the cage, the door and the lights follow 3 s after), which with our 6 + 14 s puts the start about 5 s after the vent. Each placement is placed as its objective starts and the objective is done once a player has used it (ours). What using them does in the world is not written.`,
       objectives: ["sp_objective_vent", "sp_objective_control"],
       trigs: ["pt_dunes", "pt_control", "pt_control_near"],
       encs: [PL],
       body: `sp_objective_vent.announce()
-sleep_until_timeout(pt_dunes.is_triggered(), 180)  # ours: the waypoint is outside this volume
+sleep_until_timeout(pt_dunes.is_triggered() or pt_control.is_triggered() or pt_control_near.is_triggered(), 180)  # ours: the waypoint is outside this volume; or a spot further on was passed
 ${PL}.begin_plains()
 ${PL}.place_garage()
 ${PL}.arm_vent()
@@ -124,12 +124,15 @@ sp_objective_console.finish()`,
       name: "phase_checkpoint_boss",
       region: "cabal_checkpoint",
       short: "the boss, the loot",
-      comment: `the checkpoint's boss, slice 24. One objective, loot (no trigger): the boss part of ${CP} is placed as it starts, in the order one run of the live capture shows it (the dropship, the phalanxes, the psions, the boss, the two legionaries), and the objective is done once the boss is dead (ours). The loot row and the squad binding of the objective are not written; what the loot is, is not observed.`,
+      comment: `the checkpoint's boss, slice 24. One objective, loot (no trigger): the boss part of ${CP} is placed as it starts, in the order one run of the live capture shows it (the dropship, the phalanxes, the psions, the boss, the two legionaries), and the objective is done when what the boss drops is picked up. Its loot row is enabled as it starts, as in The World's Grave. Ours, for a pickup nobody reports: 30 s after the boss is dead.`,
       objectives: ["sp_objective_loot"],
+      loot: ["sp_objective_loot"],
       encs: [CP],
       body: `sp_objective_loot.announce()
+sp_objective_loot._loot.enable()  # before the boss comes, so that it cannot die first
 ${CP}.begin_boss()
-sleep_until(${CP}.boss_cleared())
+sleep_until(sp_objective_loot._loot.get_count() >= 1 or ${CP}.boss_cleared())
+sleep_until_timeout(sp_objective_loot._loot.get_count() >= 1, 30)  # ours: the pickup may not be reported
 sp_objective_loot.finish()
 sleep(3)  # the 56578 reference notes' wait after the loot`,
     },
@@ -284,7 +287,7 @@ ${lane(e, "lane_boss", [
   ["place", L("sq_boss_phalanx_a", "boss_legionaries"), L("sq_boss_phalanx_b", "boss_legionaries"), L("sq_boss_phalanx_c", "boss_legionaries")],
   ["down", ...BOSS_ADDS[0]], 2,
   ["place", L("sq_boss_psion_a", "bunker_main"), L("sq_boss_psion_b", "bunker_main"), L("sq_boss_psion_c", "bunker_main")],
-  ["raw", "sleep_until(psions_thinned())"], 3,
+  ["raw", "sleep_until_timeout(psions_thinned(), 60)\nsleep_until(not psions_seen() or psions_thinned())"], 3,
   ["place", L("sq_boss", "0x05F280F0")], ["wake", "lane_guards"], ["down", "sq_boss"], ["flag", "boss_done"],
 ])}
 
@@ -294,10 +297,13 @@ script lane_guards():
     if not boss_done:
         ${beats(e, [["place", L("sq_boss_legionary_a", "0x9DC7DA06"), L("sq_boss_legionary_b", "0x9DC7DA06")]], "        ")}
 
-# the psions are down to two once the client reported one of them and the count shows a loss
+# the client reported one of them (ours: 60 s without that, while his legionaries were reported, and he comes without them)
+def psions_seen():
+    return sq_boss_psion_a.was_reported_alive() or sq_boss_psion_b.was_reported_alive() or sq_boss_psion_c.was_reported_alive()
+
+# the psions are down to two
 def psions_thinned():
-    seen = sq_boss_psion_a.was_reported_alive() or sq_boss_psion_b.was_reported_alive() or sq_boss_psion_c.was_reported_alive()
-    return seen and sq_boss_psion_a.alive_count() + sq_boss_psion_b.alive_count() + sq_boss_psion_c.alive_count() <= 2
+    return psions_seen() and sq_boss_psion_a.alive_count() + sq_boss_psion_b.alive_count() + sq_boss_psion_c.alive_count() <= 2
 
 def boss_cleared():
     return boss_done`;

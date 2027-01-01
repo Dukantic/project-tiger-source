@@ -225,12 +225,20 @@ def wait_fall(boss):
     sleep_until_timeout(boss.is_alive(), 30)  # open value: ours
     sleep_until(not boss.is_alive())
 
-# A squad down by n of its size (ours: counted only once the client reported it alive).
-def thinned(sq, size, n):
-    return sq.was_reported_alive() and sq.alive_count() <= size - n
+# Waits until a squad is down by n of its size (ours: counted only once the client reported it alive; one it has not shown in 60 s, while it
+# reports others, is not waited on).
+def wait_thinned(sq, size, n):
+    sleep_until(sq.was_reported_alive() or sq.reports_flowing(), 0.5)
+    sleep_until_timeout(sq.was_reported_alive(), 60)
+    if sq.was_reported_alive():
+        sleep_until(sq.alive_count() <= size - n)
 
 # The upper garden as lanes of beats (see beats.mjs; tasks, triggers and gaps are the 56578 reference notes' values). A cloud lowers the squads it brings
 # (the drop is a squad's placement) and leaves. The door to the lower garden shuts at the start.
+# The stairs and the bottom lie behind the pit (read from the names and the recorded order of their squads).
+def past_pit():
+    return pt_stair.is_triggered() or pt_bottom.is_triggered()
+
 def begin_upper():
     o_door_lowergarden.create()
     for sq in [sq_overlook_hobgoblin, sq_overlook_goblin, sq_landing_harpy_a, sq_landing_harpy_b, sq_landing_harpy_c, sq_gulch_cyclops, sq_gulch_minotaur, sq_gulch_goblin_a_a, sq_gulch_goblin_a_b, sq_gulch_goblin_b_a, sq_pit_hobgoblin_a, sq_pit_hobgoblin_b, sq_boss, sq_pit_goblin_a, sq_pit_goblin_b, sq_pit_goblin_c, sq_stair_goblin, sq_stair_hobgoblin_a, sq_stair_hobgoblin_b, sq_bottom_minotaur, sq_bottom_harpy_a, sq_bottom_harpy_b, sq_cloud_boss, sq_cloud_gulch, sq_cloud_gulch_cyclops]:
@@ -257,7 +265,7 @@ def begin_upper():
 
 script lane_overlook():
     sleep_until(placed_sq_overlook_hobgoblin)
-    sleep_until(thinned(sq_overlook_hobgoblin, 2, 1))
+    wait_thinned(sq_overlook_hobgoblin, 2, 1)
     sleep(1)
     sq_overlook_goblin.set_task("0x2F9FD614")
 
@@ -366,18 +374,26 @@ script seq_cue_1():
 @startup()
 script seq_cue_2():
     sleep_until(o_door_lowergarden.get_device_position() == 1)
-    bundle_e44359c7.seq_music_garden_ambience.cue_mask(1)
-    bundle_e44359c7.seq_music_garden_ambience.cue_start()
-    bundle_e44359c7.seq_music_garden.cue_stop()
+    sleep(2.8)
+    bundle_e44359c7.seq_dialog_lowergarden_arena.cue_start()
+    bundle_e44359c7.seq_dialog_uppergarden_kill_complete.cue_start()
 
 @startup()
 script seq_cue_3():
+    sleep_until(o_door_lowergarden.get_device_position() == 1)
+    bundle_e44359c7.seq_music_garden_ambience.cue_mask(1)
+    bundle_e44359c7.seq_music_garden_ambience.cue_start()
+    bundle_e44359c7.seq_dialog_uppergarden_kill.cue_stop()
+    bundle_e44359c7.seq_music_garden.cue_stop()
+
+@startup()
+script seq_cue_4():
     sleep_until(sq_pit_goblin_c.was_reported_alive())
     sleep(7)
     seq_vex_announce.cue_stop()
 
 @startup()
-script seq_cue_4():
+script seq_cue_5():
     sleep_until(sq_landing_harpy_b.was_reported_alive())
     sleep_until(sq_landing_harpy_b.alive_count() == 0)
     bundle_e44359c7.seq_music_garden.cue_mask(15)

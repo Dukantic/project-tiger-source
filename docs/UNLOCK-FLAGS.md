@@ -17,14 +17,14 @@ lists and display checks read them.
 ## The default list
 
 `ps4/profiles/lab-base.env` and the launcher's new-Guardian route (`tools/launcher/Start-D1Session.ps1`)
-serve these 37 flags. With them a Guardian can launch story missions, strikes, patrols, raids and the
+serve these 36 flags. With them a Guardian can launch story missions, strikes, patrols, raids and the
 Crucible, and the Director shows The Dark Below and House of Wolves as owned. 435 (the Dreadnaught and
 the Taken King's activities) is left out since #726: our servers add it only for a picked activity
 that needs it. With it the Director also shows the Dreadnaught.
 
 ```
 98,419,433,440,830,832,833,834,1761,2480,2539,2549,2667,2668,2669,2670,3520,3527,3531,3533,3534,3535,
-3536,3544,3558,3568,3587,3594,3595,3912,5015,5021,5436,5987,5998,6018,6029
+3536,3544,3558,3568,3587,3594,3595,3912,5015,5021,5436,5987,5998,6029
 ```
 
 | Flag | What it does |
@@ -51,12 +51,16 @@ that needs it. With it the Director also shows the Dreadnaught.
 | 3520, 3527, 3531, 3533, 3534, 3535, 3536, 3544, 3568, 3594, 3595 | The Director's DLC display: without them the expansions' missions show "requires The Dark Below / House of Wolves". |
 | 3558, 3587 | No activity rule reads them; in the default list since October. |
 | 3912, 5436 | No activity rule reads them; part of the tested set (removing them together with 3389 left The Dark Below unowned in one test, but that test also changed 3389). |
-| 5015, 5987, 6018 | No activity rule reads them; part of the tested set. |
+| 5015, 5987 | No activity rule reads them; part of the tested set. |
+| 6018 | Out of the list since 0.1.48: what the Trotting Dance sets when it is acquired. It was in the list as a number of build 01.29 (that flag is 6029 in 56578), so the Emote Collection gave everybody the dance. Stores that keep it are served without it. |
+| 5022, 6032, 6033, 6034 | Not in this list: served in the account's own (`vendors/listed.rs`). The Taken King's Collector's Edition (Nightstalker Cloak, Mark of the Sunforged, Stormcaller Bond, three emotes, three shaders) and the Rise of Iron orders (Iron Gjallarwing, Gjallar Horn, Iron Gjallarhorn); the collections' sales read them. |
 | 5021 | Needed by 117 activities (the later story missions, strikes and patrols). |
 | 303 | Not in the list: byte 154 of the character's completion record, on for everybody since #2173. With it off, or with 2820 on (no item, vendor or investment table turns that one on), the Tower's node on the Director has its rewards marker. No item or vendor reads either. |
 | 2211 | Not in the list: Radiant Light, until the week's reset after a Nightfall. Byte 464 of the character's completion record; the character screen shows the effect by it (`investment/radiant_light.rs`; not seen in the game yet). |
 | 4810, 4811, 4812 | Not in the list: this week's allegiance, to Dead Orbit, the Future War Cult and New Monarchy. Bytes 1066 to 1068 of the character's completion record; the badge offers read them (`investment/allegiance.rs`). |
 | 3916 to 3937 | Not in the list: the Iron Banner's. 3916 opens the Iron Temple with its banners up (activity 399) and Efrideet's stock, the others are the match type and the week's stock. On in the weeks the client's calendar had them, a year of 52 weeks later each time (`d1_bap::iron_banner`). |
+| 361, 392 to 395, 3880, 4098, 4099, 4147, 5777, 6516, 6707, 6733 | Not in the list: the seasonal events', on while one is, each year in the week nearest to the client's own date (`d1_bap::seasons`). 6733 and 361 are the Festival of the Lost (2016, 2015), 392 and 3880 Sparrow Racing 2015 (393 to 395 its weeks), 6516, 5777 and 6707 the Dawning, 4147, 4098 and 4099 the Crimson Days. 6733, 392, 4147 and 6516 each turn the Tower's playlist (0) to a decorated Tower (3, 4, 6, 7), and vendors' quests and sales read them. 5777 is in the launch rule of Sparrow Racing (370) and 4147 in Crimson Doubles' (115): these two are also in the list of 50 while there is room. Nothing found reads 393 to 395, 3880, 4098, 4099 and 6707. |
+| 360, 382, 383 | Not served: the Towers `city_tower_fol` and `city_tower_queen`. The calendar has no usable date for them (360: one week of January 2025). The queen's comes back by the clock instead (`queens_tower.rs`). |
 | 4915 to 4922 | Not in the list: a rank's package waits at the Cryptarch, Dead Orbit, Eris Morn, the Future War Cult, the Gunsmith, New Monarchy, the Vanguard, the Crucible. Bytes 1170 to 1177 of the same record; without its flag the vendor does not offer the package (`investment/packages.rs`). |
 | 4780, 5075 to 5077, 5086, 5159, 5161 to 5163, 6107, 6207 | Not in the list: each makes a vendor offer one quest, and the server adds it while its reason holds and the quest is neither held nor finished (`offered` in `investment/starter_quest.rs`; 6107 in `frontier.rs`). Shattered Past (a Calcified Fragment found), the three Hunger Pangs (15, 30 and 33 of them: the last asked for 45, the map places 33), Not Forged in Light (Paradox finished), A Sword Reforged (an Arc, Sol or Void Edge held; 5159 once its first quest is done), A Light in the Dark (a Jagged Purpose held), Echoes of the Past (Rise of Iron finished). The vendors' definitions name the flags; the reasons are ours, from guides of the time. |
 | 1164, 5092, 5099, 5100, 5104, 5173, 5969 to 5976, 6291, 6784 | Always in the account's own list, and in this one while there is room, after all others (`late_offers` in `investment/starter_quest.rs`): each makes a vendor offer one quest. Jolly Holliday (The Last Word held), Blighted Worlds (a Taken War patrol line begun or done), The Court of Oryx (Regicide done), Lost and Found (The Vanguard's Hand done), A Tale of Two Guardians (the first subclass quest done), the eight Attune Memory quests (The Iron Tomb done, one at a time, another each week), We Found a Rifle (The Iron Tomb done), Saladin's part of Old Wolf, New Tricks (his mask on). The vendors' definitions name the flags; the reasons are ours. |
@@ -84,7 +88,9 @@ seen in the game yet: 5602 and 3223 (the rank packages of Variks and Petra, whil
 donation), 776 with one flag for each of Xûr's lists on his weekend (without 776 he lists all of them), 6691 to 6694 (Zavala's
 SIVA Crisis bounties), 5804, 5810, 5842 and 5871 (Lord Shaxx's bounties of one match type each), one of each of Tyra Karn's
 three lists of artifacts (5985 to 5992) and 6929 (Shiro-4's trade of Age of Triumph ornaments). Which of a list a week has is
-ours. 4791 is not a rank package, as this page had it: with it Variks offers the choice of weapon for an Elder Cipher.
+ours. 5600 and 5601 offer Variks' two packages for the Challenge of the Elders (`investment/elders.rs`). The flag of a hand-in is on while the
+character holds the item (ours, `investment/hand_ins.rs`): 4703 to 4707 (the first year's Exotic weapon bounties), 4791 (the Elder Cipher:
+Variks' choice of weapon), 4817 (the Cult Ghost), 6044 to 6046 (Siege Engine Tech, Vosik Core, Aksis Core).
 
 ## The week's modifiers
 
@@ -133,7 +139,7 @@ The store keeps the list it was seeded with. A flag that joins the default list 
 existing Guardian's list while the game runs, append one line to the run's `store-control.txt` (it applies from the next sign-in):
 
 ```
-unlock -3389 -305 -309 -3392 -307 -310 +435 +830 +832 +833 +1761 +2667 +2669 +3912 +5015 +5436 +5987 +6018
+unlock -3389 -305 -309 -3392 -307 -310 +435 +830 +832 +833 +1761 +2667 +2669 +3912 +5015 +5436 +5987
 ```
 
 ## Finding a flag yourself

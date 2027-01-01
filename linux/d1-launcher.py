@@ -1152,8 +1152,8 @@ def local_store_dir(script, session):
     return Path(out[-1]) if r.returncode == 0 and out else None
 
 
-START_OVER_ASK = ("Your This PC Guardian (gear and progress) is set aside, and the next Play on This PC opens character creation. "
-                  "Nothing is deleted, and your Guardian on our servers stays as it is.")
+START_OVER_ASK = ("Every Guardian you have on This PC, with the vault, is set aside, and the next Play on This PC opens character creation. "
+                  "Nothing is deleted, and what you have on our servers stays as it is.")
 
 
 def start_over_store(w):
@@ -1208,7 +1208,7 @@ RESET_FAILED = "The server could not start over. Your Guardian is unchanged. Try
 
 def hosted_start_over_ask(server):
     where = GUARDIAN_SERVERS[server]
-    return (f"Your Guardian's level, gear and progress on {where} start again, and the next Play there opens character creation. "
+    return (f"Your Guardians, their gear, progress and vault on {where} start again, and the next Play there opens character creation. "
             "Your name and friends stay. An operator can undo this.")
 
 
@@ -1668,7 +1668,10 @@ def extract_release(zip_path, dest, expect_version, cancelled=lambda: False):
             target.parent.mkdir(parents=True, exist_ok=True)
             with zf.open(i) as src, open(target, "wb") as out:
                 shutil.copyfileobj(src, out, 1 << 20)
-            os.chmod(target, ((mode & 0o777) if mode else 0o644) | 0o600)
+            try:
+                os.chmod(target, ((mode & 0o777) if mode else 0o644) | 0o600)
+            except OSError:
+                pass                                          # exFAT and FAT32 keep no modes, and some mounts say so
             try:
                 if i.date_time[0] >= 1980:
                     ts = time.mktime(i.date_time + (0, 0, -1))
@@ -1867,6 +1870,8 @@ def tree_rels(tree):
             if (Path(dirpath) / name).is_symlink():
                 raise UpdateError("the staged files hold a link")
         for name in filenames:
+            if name.startswith("._"):
+                continue                                    # macOS puts these beside files on exFAT and FAT32, and moves them along with the file
             rel = (Path(dirpath) / name).relative_to(tree).as_posix()
             if rel_path_ok(rel) is None:
                 raise UpdateError(f"the staged files hold a path an update must not write: {rel}")

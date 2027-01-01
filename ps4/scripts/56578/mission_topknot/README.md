@@ -83,7 +83,7 @@ Order is `capture` except the outro phase, which is inferred (above). The object
 | 7 | `phase_topknot_goto_orb` | `tower` (136) | go to the orb | `bundle_efe9269e` | the bridge at its kickoff trigger, the outer door and the shroud door's squads at the platform before it (each after 60 s at the latest, ours), the orb volume, which opens the inner door |
 | 8 | `phase_topknot_deadking_opening_orb` | `orb` (104) | the opening stage | `bundle_d07a6888` | the first stage's squads and the Dead King; done once the stage is dead (ours) |
 | 9 | `phase_topknot_deadking_closing_orb` | `orb` (104) | the closing stage | `bundle_d07a6888` | the later stages in six steps (ours); done once the Dead King's squad is dead (ours) |
-| 10 | `phase_topknot_cri_outro` | `orb` (104) | none (inferred) | none | `set_activity_complete()`, then the cinematic, then the lifetime's `end_game(30)` |
+| 10 | `phase_topknot_cri_outro` | `orb` (104) | none (inferred) | none | `set_activity_complete()`, then the cinematic, then the lifetime's `end_game()`, at once |
 
 Regions: a phase's region is the slice its first objective is served in in that run.
 
@@ -102,7 +102,7 @@ The test also checks that every declared member (119 of them) is a row of its bu
 ## Not observable (open)
 
 Sequences, music and cinematic playback, trigger conditions, what causes a transition, counters, the objectives one run of the live capture never shows, failure and retry, checkpoints and rewards are in neither the rows nor the capture.
-Open: the conditions of every trigger; what the rapture hop-on and the gateway's push objects do; whether the gateway trigger activates the gateway; the Oryx and henchmen performances; what the mass change on entering 105 is; the cinematics but the outro's.
+Open: the conditions of every trigger; what the rapture hop-on and the gateway's push objects do; whether the gateway trigger activates the gateway; the Oryx, Visage and gladiator performances (the lists of the gladiator and the Dead King hold attacks and the veil, no entrance); what the mass change on entering 105 is; the cinematics but the outro's.
 Everything the scripts do about them is ours and labelled so above.
 
 ## Not written

@@ -1741,7 +1741,7 @@ struct SelectState {
     signout_due: bool,
     /// The select was re-armed by a 505, so a Guardian created in this process is withheld too.
     signed_out: bool,
-    /// `D1_CONTINUE_LEAVES`: the next primary-connection echo ends A Guardian Rises' post-game flag.
+    /// No player store and a 505: the next primary-connection echo ends A Guardian Rises' post-game flag.
     leave_due: bool,
     /// The Guardian who plays now is not the one whose profile and items the game holds ([`SelectState::pushes`]).
     another: bool,
@@ -1765,9 +1765,9 @@ impl SelectState {
     /// "Change Character" (505). The client goes back to character select when its account names no
     /// profile any more (`0x78DDC0` returns 3, cleanup reason 12); the reply alone does nothing. The
     /// client also sends 505 itself after A Guardian Rises, only while completion sub 673 is 2
-    /// (`0x78E2A0`): `by_client` leaves that route as it was. In Orbit it is the player's own, with that flag too.
-    fn on_505(&mut self, by_client: bool) {
-        if character_select_enabled() && !by_client {
+    /// (`0x78E2A0`): with a store the clear has set it to 1 by then, so every 505 is the player's own.
+    fn on_505(&mut self) {
+        if character_select_enabled() {
             *self = SelectState { pending: true, signout_due: true, signed_out: true, ..SelectState::new() };
         }
     }
@@ -1856,14 +1856,9 @@ impl SelectState {
     }
 }
 
-/// `D1_CONTINUE_LEAVES=1` without a player store (#808): the shared Guardian of a mission pick still has
-/// completion sub 673 at 2, so holding CONTINUE on the rewards screen sends 505 and never leaves.
-fn continue_leaves() -> bool {
-    !player_store::enabled() && std::env::var("D1_CONTINUE_LEAVES").is_ok_and(|v| v == "1")
-}
-
-/// The family-4 span with completion sub 673 at 1 (A Guardian Rises done), as a delta: CONTINUE then
-/// takes the ordinary way out. None when the profile does not hold it at 2.
+/// Without a player store (#808): the shared Guardian of a mission pick still has completion sub 673 at 2, so holding
+/// CONTINUE on the rewards screen sends 505 and never leaves. The family-4 span with it at 1 (A Guardian Rises done), as a
+/// delta: CONTINUE then takes the ordinary way out. None when the profile does not hold it at 2.
 fn continue_delta(full: &[u8], version: u32) -> Option<Vec<u8>> {
     let kind = d1_bap::profile_instance_type();
     let objs = d1_bap::queuez_span_objects(full)?;
@@ -3646,7 +3641,6 @@ const KNOBS: &[(&str, &str, &str)] = &[
     ("D1_FAMILY4_VERSION", "<baseline version + 1>", "the delta's family version. 0x56AF60 accepts only prev+1 and NAMES the value it expected when it refuses"),
     ("D1_FAMILY4_SERIAL", "0", "⚠ objects mode only: account field [2] (+0x60) = N, which makes 0x56B5F0's memcmp differ so the object is announced as an UPDATE. NOT needed for the invalidation; +0x60's inertness is [U]"),
     ("D1_EMPTY_ROSTER", "<unset>", "⭐⭐ roster with 0 characters AND an account-only family 4 (no profile object, +0x68 ABSENT) - client offers CREATION and STAYS in it. ⭐ D1_CHARACTER_SOID=0 does the same"),
-    ("D1_CONTINUE_LEAVES", "<unset>", "1 = with no player store, a 505 sets the served profile's completion sub 673 to 1 (a family-4 delta), so holding CONTINUE on a picked mission's rewards screen goes to orbit (#808)"),
     ("D1_CHARACTER_SELECT", "<unset>", "⭐ 1 = a returning account stops at the character select screen: the sign-in family 4 withholds the profile (account field 3 + the 4/1 object) until the client sends 504, then delivers it as a delta; a 504 that names another Guardian of the store first takes the one before from the game with a baseline. change = the sign-in goes on to Orbit with the Guardian who played last, and only Change Character opens the screen. Empty roster and post-501 unchanged"),
     ("D1_WEAPON_ATTACK", "<unset>", "⭐ 1 = the peer view's and character object's weapon stat tables carry each weapon's own Attack (stat 11: the element's level on the game's Attack curve), at sign-on, on a push and on an equip. Unset: the definition's 0, as before"),
     ("D1_LIGHT_FROM_GEAR", "<unset>", "⭐ 1 = with the player store on, the served profile (0x80801743) carries no stat override (present byte 0, entries {0xFF,0}; 56578 +0x6FDC/+0x6FE0), so the client derives Light from the equipped gear; sign-on, every re-encode and an adopted push are cleared. Unset = the profile keeps its override"),
@@ -4640,8 +4634,6 @@ async fn main() -> Result<()> {
                                     let mut family4_invalidated = false;
                                     // ⭐ D1_CHARACTER_SELECT: this connection's select state (profile withheld until 504).
                                     let mut select = SelectState::new();
-                                    // An activity was launched and the game has not been in Orbit since.
-                                    let mut launched = false;
                                     // The family-4 version the client last accepted from us (the
                                     // baseline's, then each delta's): a delta must carry it + 1.
                                     let mut family4_version: Option<u32> = None;
@@ -5252,8 +5244,8 @@ async fn main() -> Result<()> {
                                                                             warn!("      ⭐ {id} answered - the character list changed; family push re-armed");
                                                                         }
                                                                         if id == d1_bap::character_lifecycle::SIGNOUT_CHARACTER {
-                                                                            select.on_505(player_store::client_signs_out_itself() && (launched || players::activity_now().is_some()));
-                                                                            select.leave_due = continue_leaves();
+                                                                            select.on_505();
+                                                                            select.leave_due = !player_store::enabled() && !select.signout_due;
                                                                         }
                                                                         Some(d1_bap::investment_message_response_with_body(
                                                                             i.sequence, id, st, &body))
@@ -5354,7 +5346,7 @@ async fn main() -> Result<()> {
                                                                                 Some(s) => warn!("      ⚠ character select: 504 names character {s:#018x}, but we served {served:#018x}"),
                                                                                 None => warn!("      ⚠ character select: 504 carries no readable character SOID"),
                                                                             }
-                                                                            if another && select.signed_out {
+                                                                            if (another || select.another) && select.signed_out {
                                                                                 player_store::push_own_cards();
                                                                             }
                                                                             let acct = env_soid("D1_ACCOUNT_SOID", 0xD100_0000_0000_0001);
@@ -5385,7 +5377,6 @@ async fn main() -> Result<()> {
                                                                     } else if id == 205 {
                                                                         // Asked for on arrival in Orbit, at sign-on and after each activity.
                                                                         players::note_activity(None);
-                                                                        launched = false;
                                                                         // 205 appears only once the
                                                                         // PSN session exists, and it
                                                                         // was the last message before
@@ -5997,7 +5988,6 @@ async fn main() -> Result<()> {
                                                                             if req.request_kind
                                                                                 == Some(d1_bap::matchmaking::MM_KIND_MATCHMAKING_CONFIGURATION)
                                                                             {
-                                                                                launched = true;
                                                                                 if let (Ok(path), Some(key)) = (
                                                                                     std::env::var("D1_ACTIVITY_FOLLOW_FILE"),
                                                                                     req.matchmaking_key,
@@ -8030,7 +8020,6 @@ mod character_lifecycle_dispatch_tests {
         }
         let _env = crate::ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         select_reset();
-        assert!(!continue_leaves(), "off by default");
         let file = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../fixtures/56578/characters/grants/profile-tutorial-th.bin");
         let old = std::env::var("D1_PROFILE_FILE").ok();
         std::env::set_var("D1_PROFILE_FILE", file);
@@ -8055,14 +8044,12 @@ mod character_lifecycle_dispatch_tests {
         select_reset();
         let full = build_family_body(d1_bap::QUEUEZ_FAMILY_ACCOUNT, SEL_ACCT, SEL_CHR, "");
         let mut sel = SelectState::new();
-        sel.on_505(false);
+        sel.on_505();
         assert!(!sel.signout_due, "knob off: the reply alone, as before");
         std::env::set_var("D1_CHARACTER_SELECT", "1");
         latch_created(Some(SEL_CHR)); // also for a Guardian made in this process
         let mut sel = SelectState { pending: false, ..SelectState::new() };
-        sel.on_505(true);
-        assert!(!sel.signout_due && !sel.pending, "A Guardian Rises' own sign-out stays as it was");
-        sel.on_505(false);
+        sel.on_505();
         assert!(sel.signout_due);
         let out = sel.signout_delta(SEL_ACCT, SEL_CHR, 5).unwrap();
         assert_eq!((d1_bap::queuez_span_version(&out), span_profile_count(&out)), (Some(5), 0));
@@ -8082,13 +8069,13 @@ mod character_lifecycle_dispatch_tests {
         let mut sel = SelectState::new();
         assert_eq!(build_family_body_sel(d1_bap::QUEUEZ_FAMILY_ACCOUNT, SEL_ACCT, SEL_CHR, "", Some(&mut sel)), full, "the sign-in as without it");
         assert!(!sel.pending && !sel.at_screen());
-        sel.on_505(false);
+        sel.on_505();
         let out = sel.signout_delta(SEL_ACCT, SEL_CHR, 5).unwrap();
         assert_eq!(span_profile_count(&out), 0);
         assert!(sel.at_screen());
         sel.on_502();
         assert!(sel.pending && sel.signed_out, "after a delete the player is still at the screen");
-        sel.on_505(false);
+        sel.on_505();
         sel.signout_delta(SEL_ACCT, SEL_CHR, 5).unwrap();
         sel.on_504(full, false);
         assert_eq!(span_profile_count(&sel.delta(Some(5)).unwrap().1), 1);
@@ -8104,7 +8091,7 @@ mod character_lifecycle_dispatch_tests {
         let full = build_family_body(d1_bap::QUEUEZ_FAMILY_ACCOUNT, SEL_ACCT, SEL_CHR, "");
         std::env::set_var("D1_CHARACTER_SELECT", "1");
         let mut sel = SelectState { pending: false, ..SelectState::new() };
-        sel.on_505(false);
+        sel.on_505();
         sel.signout_delta(SEL_ACCT, SEL_CHR, 5).unwrap();
         sel.on_504(full.clone(), true);
         assert!(sel.at_screen(), "nothing else goes out before it");
@@ -8120,7 +8107,7 @@ mod character_lifecycle_dispatch_tests {
         let mut sel = SelectState::new();
         sel.on_501();
         assert_eq!(sel.before_baseline(&full), None);
-        sel.on_505(false);
+        sel.on_505();
         sel.on_501();
         assert_eq!(sel.before_baseline(&full), withhold_profile(&full));
         // After a delete the player is still at the screen.
@@ -8145,7 +8132,7 @@ mod character_lifecycle_dispatch_tests {
             let (v, back) = sel.delta(Some(5)).unwrap();
             assert_eq!((v, span_profile_count(&back)), (6, 1), "choosing the Guardian gives it back");
             sel.finish();
-            sel.on_505(false);
+            sel.on_505();
             assert!(sel.signout_delta(other.account, other.character, 7).is_some(), "Change Character");
         });
         select_reset();

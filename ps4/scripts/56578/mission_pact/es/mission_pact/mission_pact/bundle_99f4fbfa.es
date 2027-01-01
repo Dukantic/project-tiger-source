@@ -251,6 +251,10 @@ def wait_fall(boss):
 def place_entrance():
     sq_hive_entrance_thrall01.respawn()
 
+# The party has passed one of the cave's own triggers, so it is past the shore's spot.
+def in_cave():
+    return pt_cave_spawn.is_triggered() or pt_cave_spawn_fallback.is_triggered() or pt_fallen_cave_04_spawn.is_triggered()
+
 def begin_cave():
     sc_cave.wake()
 
@@ -285,3 +289,10 @@ def make_area():
 @startup()
 script sc_area():
     make_area()
+
+# read in a def, so armed once here
+@startup()
+script arm_polled_triggers():
+    pt_cave_spawn.reset()
+    pt_cave_spawn_fallback.reset()
+    pt_fallen_cave_04_spawn.reset()

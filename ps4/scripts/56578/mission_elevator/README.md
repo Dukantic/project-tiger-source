@@ -68,7 +68,7 @@ Order is `capture`. The objectives of a phase are listed in the order one run of
 | 2 | `gantry_ball_phase` | `blast` (16, then 168, then 8) | goto the ball (goto), the bridge (goto), the gantry; the elevator objective declared only | `bundle_4a0f2dd9`, `bundle_73410941`, `bundle_9d6d5f70` | the Taken squads, the psions, then the ball's elevator, ambush and mid squads behind their triggers |
 | 3 | `climb_ball_phase` | `ball` (8) | goto the boss (goto); the checkpoint objective declared only | `bundle_9d6d5f70` | the ring and lift squads behind their triggers; the three gantry-fall triggers declared |
 | 4 | `boss_ball_phase` | `ball` (8) | the boss | `bundle_9d6d5f70` | the boss, psion and sniper squads once the boss trigger has fired; done once the boss squad is dead (ours) |
-| 5 | `get_item_ball_phase` | `ball` (8) | the loot button | none | a wait (open value, ours), then `set_activity_complete()`, the lifetime's `end_game(30)` |
+| 5 | `get_item_ball_phase` | `ball` (8) | the loot button | none | a wait (open value, ours), then `set_activity_complete()`, the lifetime's `end_game()`, at once |
 
 Regions: a phase's region is the slice its first objective is served in in that run.
 
@@ -97,7 +97,7 @@ A section that waits on an in-game trigger whose condition is inferred from its 
 - The dialogue and music sequences beyond the recorded cues (`tools/script-host/tools/strike-gen/sequences.tsv`) and the objectives' own incoming and completion lines beyond waiting on them.
 - The phase bundle's pipes, gantry ghost link, elevator device and objects, nav points, loot button object and filter.
 - The blast's initial squads, mid snipers, skiff, blights, Taken fx and schism loop objects; the ship's snipers, anchors, psion spawn trigger and hangar door object; the ball's first ambush sniper, ball elevator objects, hop-on and filters, spawn overrides, teleport point and ketch monitor.
-- The shade performance (declared, not driven).
+- `ho_ultra_invuln`: nothing says when it is used. Written since: the boss's entrance. He is an Echo like those of Fear's Embrace and Kings of Decay, and `elevator_taken_ultra_knight_spawn` (key 0xF1FD5203) is in his own list of sequences too. That `shade_machine`, which names him, is for it is inferred.
 - The firing areas and the squad groups (the rows list no children).
 - Checkpoints and rewards: not in the rows.
 

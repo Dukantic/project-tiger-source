@@ -52,6 +52,17 @@ class RaidScriptPhases(unittest.TestCase):
             order = [self.raids[name]['script']['phases'].index(p) for p in pairs.values()]
             self.assertEqual(order, sorted(order), f'{name}: phases in play order')
 
+    def test_year_1_lists_are_the_generators(self):
+        raid = copy.deepcopy(self.raids["Crota's End"])
+        levels = {1836893116: 30, 1836893119: 33, 2324706853: 42, 4000873610: 42}
+        self.gen.loot_by_level(raid, levels)
+        year_1 = lambda row: [r for r in row['rewards'] if r['label'].startswith('year 1')]
+        for made, kept in zip(raid['encounters'] + raid['chests'], self.raids["Crota's End"]['encounters'] + self.raids["Crota's End"]['chests']):
+            self.assertEqual(year_1(made)[-2:], year_1(kept), kept['id'])
+        normal, hard = (r['items'] for r in year_1(self.raids["Crota's End"]['encounters'][-1]))
+        self.assertTrue(560601823 in normal and 560601823 not in hard, 'Black Hammer: level 30 only')
+        self.assertTrue(437329200 in hard and 437329200 not in normal, 'Word of Crota: level 33 only')
+
     def test_an_encounter_names_the_area_its_phase_runs_in(self):
         for name, (folder, pairs) in self.gen.RAID_PHASE_FOR.items():
             areas = self.gen.raid_areas(folder)
@@ -103,7 +114,7 @@ class RaidScriptPhases(unittest.TestCase):
         for name, r in self.raids.items():
             d = copy.deepcopy(r)
             for e in d['encounters']:  # the lists as the community tables give them; those by level come after the chests
-                e['rewards'] = [{k: v for k, v in w.items() if k != 'activity_hashes'} for w in e.get('rewards', []) if not w['label'].startswith('year ')]
+                e['rewards'] = [{k: v for k, v in w.items() if k != 'activity_hashes'} for w in e.get('rewards', []) if not w['label'].startswith(('year ', 'for the Iron Lords'))]
             d['chests'] = self.gen.raid_chests(name)
             if name in self.gen.YEAR_1:
                 self.gen.loot_by_level(d, {h: catalog[h] for h in r['activity_hashes']})

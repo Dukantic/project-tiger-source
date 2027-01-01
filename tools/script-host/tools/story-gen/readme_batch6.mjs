@@ -125,7 +125,7 @@ const WAR = {
     ["4", "`taken_reveal_base_phase`", "`base` (8)", "kill the Taken", "`bundle_0e747941`", "the reveal trigger, then the visage of Oryx (first in the capture; that he comes 10 s before the others is ours, nothing waits on him and how he leaves is not written), then the knight and the four psion squads, done once the knight is dead (ours; the knight is a named boss with a health bar, Syrok, Word of Oryx, and the step ends when it dies: footage of the original, order and presence only. It is never carried on)"],
     ["5", "`goto_airfield_phase`", "`base` (8, then 0)", "goto the airfield", "`bundle_0e747941`", "the hall squads, phalanxes and anchors, then the trigger (the capture crosses the next phase's fly-in trigger about 6 s before this one; the phase arms its trigger as it starts and a fire within the 10 s before that still counts (an older one is forgotten), so either order works)"],
     ["6", "`exfil_airfield_phase`", "`airfield` (0)", "exfil (goto)", "`bundle_15823806`", "the four airfield groups; the fly-in trigger (the capture crosses it first, before the goto trigger of the previous phase) and the exfil trigger; the party's ship (`ci_159_sep_entry`) flies in at the fly-in trigger; nothing waits on a squad"],
-    ["7", "`outro_cine_airfield_phase`", "`airfield` (0 and 1)", "none", "none", "`set_activity_complete()`, the outro cinematic (inferred), the lifetime's `end_game(30)`"],
+    ["7", "`outro_cine_airfield_phase`", "`airfield` (0 and 1)", "none", "none", "`set_activity_complete()`, the outro cinematic (inferred), the lifetime's `end_game()`, at once"],
   ],
   regionNote: "Regions: a phase's region is the slice its first objective is served in in that run (the cinematic phases take the slice they play in).",
   replay: "`kill_cabal_stronghold_phase` begins at 21 s, `enter_base_phase` 44, `taken_reveal_base_phase` 66, `goto_airfield_phase` 110, `exfil_airfield_phase` 133, `outro_cine_airfield_phase` 178, `activity_complete` at 178 s with 9 assists (the first phase begins at 0 s)",
@@ -281,7 +281,7 @@ const PARADOX = {
   notWritten: [
     "The dialogue and music sequences beyond the recorded cues (`tools/script-host/tools/strike-gen/sequences.tsv`), the objectives' own incoming and completion lines beyond waiting on them.",
     "The pit floor trigger.",
-    "The bridge's blight spawners and spawn points, the wall, blocker and blight objects, the monitor, the volumes and the AI objective (the vault's gate, the bridge door, the Taken area effect and the pit's door are ordered; the device rows need D1_AH_SCRIPTS_DEVICE_ROWS=1); the vault's squads and gate performance (`0x795379bc`) and the baby ruins' squad (`0xa83a643e`).",
+    "The bridge's blight spawners and spawn points, the blocker and blight objects, the monitor, the volumes and the AI objective (the vault's gate, the bridge door, the Taken area effect and the pit's door are ordered; the device rows need D1_AH_SCRIPTS_DEVICE_ROWS=1); the vault's squads and gate performance (`0x795379bc`) and the baby ruins' squad (`0xa83a643e`).",
     "The pit's wave 2 to 4 boss and spawn squads, the detain applicator, the weakness hop-on, the blight spawners, the boss performance, look trigger and chase points, the AI objective.",
     "The squad groups (the rows list no children).",
     COMMON_NOT_WRITTEN,

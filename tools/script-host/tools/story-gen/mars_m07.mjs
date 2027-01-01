@@ -172,12 +172,6 @@ ${idx.map((i) => `${W}_squadwait _w${i}`).join("\n")}
 def place_all():
 ${idx.map((i) => `    _squad[${i}].set_objective(_objective)\n    _squad[${i}].set_task("${GATE_TASKS[i]}")\n    _w${i}.mark()\n    _squad[${i}].place()`).join("\n")}
 
-# true once the client has reported any of them alive
-def reported():
-    r = false
-${idx.map((i) => `    r = _squad[${i}].was_reported_alive() or r`).join("\n")}
-    return r
-
 # true once every one of them has fallen by the shared rule (every wait is asked, none is skipped by an earlier one)
 def fallen():
     ok = true
@@ -292,7 +286,7 @@ catacombs_activity_flag.import_only_bind("0xE80A9810")
 catacombs_activity_flag.activate()
 sp_objective_pit.announce()
 ${CAT}.begin_catacombs()
-sleep_until_timeout(sp_objective_pit.reached(), 180)  # ours: the waypoint is outside this volume
+sleep_until_timeout(sp_objective_pit.reached() or ${UPP}.past_pit(), 180)  # ours: the waypoint is outside this volume; or a spot further on was passed
 sp_objective_pit.finish()
 sp_objective_kill.announce()
 ${UPP}.begin_upper()
@@ -446,7 +440,6 @@ def begin_gate():
 
 script sc_gate():
     scp_vexcloud_gate.place_all()
-    sleep_until(scp_vexcloud_gate.reported())
     sleep_until(scp_vexcloud_gate.fallen())
     # The live server raises the sunken gate and makes its three teleports together, 2.5 s after the last of the pattern's squads is dead
     # (the 56578 reference notes' gate_wake_delay; the deaths are not on the wire), and announces the gate objective 0.3 s later (one run of the
@@ -509,6 +502,10 @@ script sc_catacombs():
 
 # The upper garden as lanes of beats (see beats.mjs; tasks, triggers and gaps are the 56578 reference notes' values). A cloud lowers the squads it brings
 # (the drop is a squad's placement) and leaves. The door to the lower garden shuts at the start.
+# The stairs and the bottom lie behind the pit (read from the names and the recorded order of their squads).
+def past_pit():
+    return pt_stair.is_triggered() or pt_bottom.is_triggered()
+
 def begin_upper():
     o_door_lowergarden.create()
     for sq in ${e.list(UPP_ALL)}:

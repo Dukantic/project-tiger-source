@@ -34,7 +34,7 @@ const GATE = squadSetClass(
   "warp_gate",
   ["_squad"],
   "A Vex warp gate as the bundle keeps it (row <name>._squad; its gate member is not written). The script places the gate's squad as the subway starts and waits for it to fall.",
-  "def place_gate():\n    _squad.place()\n\ndef destroyed():\n    return _squad.was_reported_alive() and _squad.alive_count() == 0"
+  "def place_gate():\n    _squad.place()\n\ndef seen():\n    return _squad.was_reported_alive()\n\ndef destroyed():\n    return _squad.was_reported_alive() and _squad.alive_count() == 0"
 );
 
 // The battleground console stands at the conflux: a used scan takes the conflux away.
@@ -127,7 +127,7 @@ pf_objective_lobby_n_trigger.finish()`,
       objectives: ["pf_objective_subway_goto"],
       monitors: ["pm_subway_bubble"],
       body: `pf_objective_subway_goto.announce()
-sleep_until_timeout(pf_objective_subway_goto.reached(), 180)  # ours: the waypoint is outside this volume
+sleep_until_timeout(pf_objective_subway_goto.reached() or ${SUB}.at_first_gate(), 180)  # ours: the waypoint is outside this volume; or a spot further on was passed
 pf_objective_subway_goto.finish()`,
     },
     {
@@ -275,6 +275,10 @@ ${lane(e, "lane_n_press", [
         const T = (n, t) => [`sq_${n}`, t];
         return `${PRELUDE}
 
+# The party is at the first gate, past the way in.
+def at_first_gate():
+    return pt_warpgate1.is_triggered() or pt_warpgate2.is_triggered()
+
 def begin_gates():
 ${pointAt}
     # the gates stand from the start and cannot be hurt until the first gate's trigger (the 56578 reference notes' order: the filter, then the five gates)
@@ -320,7 +324,8 @@ ${lane(e, "lane_late", [
 ])}
 
 # done once every squad the lanes placed is dead and the five gates are down (the objective counts the gates); the wait starts 5 s after the trigger, when the lanes above have placed theirs (ours)
-${lane(e, "lane_done", [["trig", "pt_warpgate3and4and5"], 5, ["downOpt", ...placed], ["raw", `sleep_until(${[1, 2, 3, 4, 5].map((n) => `pf_warp_gate${n}.destroyed()`).join(" and ")})`], ["flag", "gates_done"]])}
+${lane(e, "lane_done", [["trig", "pt_warpgate3and4and5"], 5, ["downOpt", ...placed], ["raw", `sleep_until_timeout(${[1, 2, 3, 4, 5].map((n) => `pf_warp_gate${n}.seen()`).join(" and ")}, 60)  # ours: a gate the game does not show by then is not waited on
+sleep_until(${[1, 2, 3, 4, 5].map((n) => `(not pf_warp_gate${n}.seen() or pf_warp_gate${n}.destroyed())`).join(" and ")})`], ["flag", "gates_done"]])}
 
 def gates_cleared():
     return gates_done

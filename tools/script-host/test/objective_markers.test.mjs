@@ -37,11 +37,11 @@ const UNMARKED = {
   mission_deja: ["launchtubes_escape_a_phase/explore_ketch_objective", "launchtubes_escape_b_phase/explore_ketch_objective", "strength_escape_b_phase/escape_objective"], // the hidden ketch: no marker gives it away
   mission_elevator: ["gantry_ball_phase/elevator_objective"],
   mission_fireworks: ["phase_defend/pobj_defend", "phase_finale/pobj_finale"],
-  mission_hound: ["phase_bunker_takedown/bunker_destroy_generators_generic_obj", "phase_foundry_arrival/foundry_interior_enter_plaguelands_generic_objective", "phase_trenches_infiltrate/trenches_destroy_aaguns_generic_obj"],
+  mission_hound: ["phase_foundry_arrival/foundry_interior_enter_plaguelands_generic_objective"],
   mission_marathon_hunter: ["phase_longshot_kill/pf_obj_kill_vex"],
   mission_marathon_warlock: ["cleanse_arc_01_phase/pf_obj_cleanse_arc"],
   mission_memory: ["phase_combatbreach/pobj_combatbreach", "phase_hintbreach/pobj_goto_breach", "phase_hintgraveyard/pobj_chasecaptain"],
-  mission_paradox: ["bridge_phase/destroy_taken_objective", "goto_baby_ruins_phase/explore_vault_objective"],
+  mission_paradox: ["bridge_phase/destroy_taken_objective", "bridge_phase/explore_vault_objective", "goto_baby_ruins_phase/explore_vault_objective", "goto_bridge_phase/explore_vault_objective", "goto_pit_phase/explore_vault_objective"],
   mission_pug: ["phase_gondola/obj_ride_the_gondola", "phase_mountain_top/obj_kill_worshippers", "phase_mountain_top/obj_mountain_clear"],
   mission_pursuit: ["phase_baby_dock_main/kill_tank_generic_objective"],
   mission_research: ["phase_prep/pobj_defend"],
@@ -132,8 +132,10 @@ describe("a marked objective's waypoint is cleared wherever a phase ends it", { 
             const ref = refs.find((r) => [`${r}.finish(`, `${r}.set_complete(`, `done(${r})`].some((call) => line.startsWith(call)));
             if (!ref) return;
             ends++;
-            const before = file.lines[i - 1];
-            if (![`${ref}._player_objective.nav_point_clear()`, `${ref}.nav_point_clear()`].some((c) => before.startsWith(c))) bad.push(`${world} ${key}: ${file.phase} ends it without a clear`);
+            // its last marker call before the end, in the same script: a clear (it may go before the objective does)
+            const upTo = file.lines.slice(0, i), from = upTo.findLastIndex((l) => /^(script|def|command_script) /.test(l));
+            const last = upTo.slice(from + 1).findLast((l) => [`${ref}._player_objective.nav_point_`, `${ref}.nav_point_`].some((c) => l.startsWith(c)));
+            if (!last?.includes(".nav_point_clear()")) bad.push(`${world} ${key}: ${file.phase} ends it without a clear`);
           });
         }
         if (!ends) bad.push(`${world} ${key}: nothing ends it`);

@@ -73,7 +73,7 @@ sleep(7)  # one run of the live capture (two intervals): the objective ends abou
 obj_m1_o1b.finish()
 sleep(5)  # the same run: the next objective follows 5 s later
 obj_m1_o1c.announce()
-sleep_until_timeout(obj_m1_o1c.reached(), 180)  # ours: the waypoint is outside this volume
+sleep_until_timeout(obj_m1_o1c.reached() or enc_dome_a_m1.far_side_reached(), 180)  # ours: the waypoint is outside this volume; or a spot further on was passed
 ${LINES}.basement_line()
 obj_m1_o1c.finish()`,
     },
@@ -194,10 +194,10 @@ script lane_upper_rush():
 
 # the wizard has appeared, then is dead (the original's order: it waits for one alive, then for none)
 def wizard_seen():
-    return sq_hive_upper_wizard01.was_reported_alive()  # not alive_count(): it counts a placed squad before the game has shown it
+    return sq_hive_upper_wizard01.was_reported_alive() or squad_gone(sq_hive_upper_wizard01)  # not alive_count(): it counts a placed squad before the game has shown it
 
 def wizard_dead():
-    return sq_hive_upper_wizard01.alive_count() == 0
+    return sq_hive_upper_wizard01.alive_count() == 0 or squad_gone(sq_hive_upper_wizard01)  # or the game never showed her (the shared wait)
 
 # a player is in the trigger volume on the upper floor's far side
 def far_side_reached():

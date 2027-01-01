@@ -78,6 +78,8 @@ act_mars_m01_valley_squadwait cw_11
 encounter_handle bundle_11b7a83e  # recorded sequences
 
 # The wait on a squad (ours, see act_mars_m01_valley_squadwait.esu): a squad named in a squads_dead() list has a wait instance; any other squad keeps the plain count.
+bool seq_at_9acfdd72 = false  # recorded sequences
+bool seq_at_1603d81f = false  # recorded sequences
 def carry_mark(sq):
     if sq == sq_base_legionary_a:
         cw_0.mark()
@@ -299,9 +301,13 @@ def wait_fall(boss):
     sleep_until_timeout(boss.is_alive(), 30)  # open value: ours
     sleep_until(not boss.is_alive())
 
-# A squad down by n of its size (ours: counted only once the client reported it alive).
-def thinned(sq, size, n):
-    return sq.was_reported_alive() and sq.alive_count() <= size - n
+# Waits until a squad is down by n of its size (ours: counted only once the client reported it alive; one it has not shown in 60 s, while it
+# reports others, is not waited on).
+def wait_thinned(sq, size, n):
+    sleep_until(sq.was_reported_alive() or sq.reports_flowing(), 0.5)
+    sleep_until_timeout(sq.was_reported_alive(), 60)
+    if sq.was_reported_alive():
+        sleep_until(sq.alive_count() <= size - n)
 
 def begin_plains():
     for sq in [sq_base_legionary_a, sq_base_legionary_b, sq_base_legionary_c, sq_base_phalanx, sq_backup_legionary_a, sq_backup_legionary_b, sq_dropship_sand, sq_anchor_centurion, sq_sand_legionary_a, sq_sand_legionary_b, sq_sand_legionary_c]:
@@ -399,8 +405,10 @@ script lane_garage():
     o_sparrow_terminal_cage.set_device_position(1)
     sleep_until(sp_placement_control.used())
     sp_placement_control.disarm()
+    seq_at_9acfdd72 = true  # recorded sequences
     sp_placement_control.scan(0.1, 4)
     o_door.set_device_position(1)
+    seq_at_1603d81f = true  # recorded sequences
     o_lights.set_device_position(1)
     garage_done = true
 
@@ -475,6 +483,24 @@ script seq_cue_1():
 
 @startup()
 script seq_cue_2():
+    sleep_until(seq_at_9acfdd72)
+    sleep(0.4)
+    bundle_11b7a83e.seq_dialog_plains_control_complete.cue_start()
+
+@startup()
+script seq_cue_3():
+    sleep_until(bundle_11b7a83e.seq_dialog_plains_control_complete.is_done())
+    sleep(0.3)
+    bundle_11b7a83e.seq_dialog_plains_base_alert.cue_start()
+
+@startup()
+script seq_cue_4():
+    sleep_until(seq_at_1603d81f)
+    bundle_11b7a83e.seq_dialog_plains_tunnel.cue_stop()
+    bundle_11b7a83e.seq_music_cabal_intro.cue_mask(7)
+
+@startup()
+script seq_cue_5():
     sleep_until(sq_sand_legionary_c.was_reported_alive())
     sleep_until(sq_sand_legionary_c.alive_count() == 0)
     sleep(0.6)

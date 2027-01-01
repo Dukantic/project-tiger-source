@@ -85,6 +85,45 @@ pub(crate) fn profile_entry(profile: &[u8], slot: u16) -> (u16, u32) {
     (u16::from_le_bytes([profile[e], profile[e + 1]]), u32::from_le_bytes(profile[e + 0x10..e + 0x14].try_into().unwrap()))
 }
 
+/// The inventory's serial (`+0x30`, before the slots) and a slot's own (`+0x14`). The inventory screen sorts a bucket by the
+/// latter (56578 `0x9EE510`; seen in the game: the newest last), so a slot that is filled or changed takes the next one, as the game's own
+/// updater does (01.24 `0x109CCAC`, notes/inventory-items-0124.md).
+const PROFILE_SERIAL: usize = PROFILE_SLOTS - 8;
+
+/// Give `slot` the next serial: what it holds now is the newest. Called by everything that fills or changes a slot.
+pub(crate) fn stamp_slot(profile: &mut [u8], slot: u16) {
+    let at = |s: u16| PROFILE_SLOTS + 32 * s as usize;
+    let mut next = u32::from_le_bytes(profile[PROFILE_SERIAL..PROFILE_SERIAL + 4].try_into().unwrap());
+    if next == 0 {
+        // A record from before the serials: what it holds is older than this, in the order its instances were made.
+        let mut held: Vec<(u64, u16)> = (0..crate::progression::layout::ITEM_SLOT_COUNT as u16)
+            .filter(|s| *s != slot && at(*s) + 32 <= profile.len() && profile_entry(profile, *s).0 != 0xFFFF)
+            .map(|s| (u64::from_le_bytes(profile[at(s) + 8..at(s) + 16].try_into().unwrap()), s)).collect();
+        held.sort_unstable();
+        for (_, s) in held {
+            next += 1;
+            profile[at(s) + 0x14..at(s) + 0x18].copy_from_slice(&next.to_le_bytes());
+        }
+        next += 1;
+    }
+    profile[at(slot) + 0x14..at(slot) + 0x18].copy_from_slice(&next.to_le_bytes());
+    profile[PROFILE_SERIAL..PROFILE_SERIAL + 4].copy_from_slice(&next.wrapping_add(1).to_le_bytes());
+}
+
+/// Write a profile slot: content `0xFFFF` empties it. Another item than before starts without the last one's lock and mark.
+pub(crate) fn write_slot(profile: &mut [u8], slot: u16, content: u16, instance: u64, quantity: u32) {
+    let e = PROFILE_SLOTS + 32 * slot as usize;
+    if profile[e..e + 2] != content.to_le_bytes() || profile[e + 8..e + 16] != instance.to_le_bytes() {
+        profile[e + 0x14..e + 0x1C].fill(0);
+    }
+    profile[e..e + 2].copy_from_slice(&content.to_le_bytes());
+    profile[e + 8..e + 16].copy_from_slice(&instance.to_le_bytes());
+    profile[e + 0x10..e + 0x14].copy_from_slice(&quantity.to_le_bytes());
+    if content != 0xFFFF {
+        stamp_slot(profile, slot);
+    }
+}
+
 pub(crate) fn bucket(ordinal: u8) -> Option<(u16, u16, u8)> {
     BUCKETS.iter().find(|b| b.0 == ordinal).map(|b| (b.1, b.2, b.3))
 }
@@ -102,6 +141,8 @@ struct State {
     /// Stream I: the item instance of an account entry (the vault), written at entry `+8`. The
     /// player store keeps it (`VendorCommit.slot_instances`, the record's `slot_instances`).
     account_instances: BTreeMap<u16, u64>,
+    /// Whose profile this is, by the store ([`sync_from_store`]): a change is never published for another Guardian.
+    guardian: Option<u64>,
 }
 
 /// Account field [20] (`0x8080174F`, 6248 bytes): a u32, then 30 records of 208 bytes
@@ -267,7 +308,7 @@ fn load() -> anyhow::Result<State> {
     let refunds = seed.map(|s| s.refunds).unwrap_or_default();
     let oracle = oracle_path();
     tracing::warn!("      vendor purchases on: {} sales from {sales_path}, account {account:?}", sales.len());
-    Ok(State { sales, account, profile, template, next_soid, oracle, refunds, account_instances })
+    Ok(State { sales, account, profile, template, next_soid, oracle, refunds, account_instances, guardian: None })
 }
 
 /// `D1_ORACLE`, the client's codec.
@@ -529,12 +570,7 @@ fn apply(st: &mut State, vendor: u8, sale_index: u16) -> anyhow::Result<(String,
                 e.1 -= take;
             } else {
                 let left = profile_entry(&profile, s).1 - take;
-                let e = PROFILE_SLOTS + 32 * s as usize;
-                if left == 0 {
-                    profile[e..e + 2].copy_from_slice(&[0xFF, 0xFF]);
-                    profile[e + 8..e + 16].fill(0);
-                }
-                profile[e + 0x10..e + 0x14].copy_from_slice(&left.to_le_bytes());
+                write_slot(&mut profile, s, if left == 0 { 0xFFFF } else { *ci }, 0, left);
             }
         }
     }
@@ -545,7 +581,6 @@ fn apply(st: &mut State, vendor: u8, sale_index: u16) -> anyhow::Result<(String,
     if scope == 0 {
         let slot = (first..first + n).find(|s| profile_entry(&profile, *s).0 == 0xFFFF)
             .ok_or_else(|| anyhow::anyhow!("bucket {:#x} is full", sale.bucket))?;
-        let e = PROFILE_SLOTS + 32 * slot as usize;
         let mut soid = 0u64;
         if sale.instanced {
             soid = next_soid;
@@ -556,9 +591,7 @@ fn apply(st: &mut State, vendor: u8, sale_index: u16) -> anyhow::Result<(String,
             crate::investment::trials::blank(sale.item, &mut item);
             sidecar = Some((soid, encode(&st.oracle, "0x80801732", &item, "item")?.0));
         }
-        profile[e..e + 2].copy_from_slice(&sale.item.to_le_bytes());
-        profile[e + 8..e + 16].copy_from_slice(&soid.to_le_bytes());
-        profile[e + 0x10..e + 0x14].copy_from_slice(&1u32.to_le_bytes());
+        write_slot(&mut profile, slot, sale.item, soid, 1);
         crate::vendors::purchase::open_slot_in(&mut profile, sale.bucket, sale.item);
     } else {
         let slot = (first..first + n).find(|s| !account.contains_key(s) || account[s].0 == sale.item)
@@ -579,9 +612,9 @@ fn apply(st: &mut State, vendor: u8, sale_index: u16) -> anyhow::Result<(String,
 /// rewards minted is never minted again. The store's profile object is used when it is decoded.
 fn sync_from_store(st: &mut State) -> anyhow::Result<()> {
     retake_save_turn();
-    let Some((object, payload, slots, instances, next, refunds)) = crate::player_store::view(|s| {
+    let Some((object, payload, slots, instances, next, refunds, guardian)) = crate::player_store::view(|s| {
         let a = &s.record.account;
-        (s.chr().profile_object.clone(), s.chr().profile.clone(), a.slots.clone(), a.slot_instances.clone(), a.next_item_soid, a.refunds.clone())
+        (s.chr().profile_object.clone(), s.chr().profile.clone(), a.slots.clone(), a.slot_instances.clone(), a.next_item_soid, a.refunds.clone(), s.character_soid())
     }) else {
         anyhow::ensure!(
             !crate::players::current_is_other(),
@@ -615,6 +648,7 @@ fn sync_from_store(st: &mut State) -> anyhow::Result<()> {
         st.next_soid = st.next_soid.max(n);
     }
     st.refunds = refunds;
+    st.guardian = Some(guardian);
     Ok(())
 }
 
@@ -649,6 +683,7 @@ fn publish_marking(st: &State, sidecar: Option<(u64, Vec<u8>)>, what: &str, remo
         crate::player_store::clear_stat_override(&mut object);
     }
     let (profile, _) = encode(&st.oracle, "0x80801743", &object, "profile")?;
+    still_plays(st, what)?;
     // Stream O3: the player's own push files (player_store::player_file).
     if let Some(p) = crate::player_store::account_push_file() {
         static LAST: Mutex<BTreeMap<u64, Vec<u8>>> = Mutex::new(BTreeMap::new());
@@ -668,6 +703,13 @@ fn publish_marking(st: &State, sidecar: Option<(u64, Vec<u8>)>, what: &str, remo
         mission_items,
         what: what.to_string(),
     });
+    Ok(())
+}
+
+/// A change of Guardian waits for an op's save turn, but not for ever: an op that took longer read another one's profile.
+fn still_plays(st: &State, what: &str) -> anyhow::Result<()> {
+    let plays = crate::player_store::view(|s| s.character_soid());
+    anyhow::ensure!(st.guardian.is_none() || plays == st.guardian, "{what}: another Guardian plays by now; nothing is changed");
     Ok(())
 }
 
@@ -754,7 +796,14 @@ fn listed_guardians() -> Vec<u64> {
 }
 
 fn account_payload_uncached(oracle: &str, slots: &BTreeMap<u16, (u16, u32)>, instances: &BTreeMap<u16, u64>, refunds: &[RefundRecord]) -> anyhow::Result<Vec<u8>> {
-    let (bits, n) = encode(oracle, "0x80800fe6", &account_inventory(slots, instances), &unique_name("account-inventory"))?;
+    let mut inventory = account_inventory(slots, instances);
+    for (slot, serial) in crate::player_store::account_serials(slots, instances) {
+        let e = 8 + 32 * slot as usize;
+        inventory[e + 0x14..e + 0x18].copy_from_slice(&serial.to_le_bytes());
+        let next = u32::from_le_bytes(inventory[..4].try_into().unwrap()).max(serial + 1);
+        inventory[..4].copy_from_slice(&next.to_le_bytes());
+    }
+    let (bits, n) = encode(oracle, "0x80800fe6", &inventory, &unique_name("account-inventory"))?;
     let [acct, _, prof] = account_ids();
     let refunds = if refunds.is_empty() {
         None
@@ -1213,9 +1262,7 @@ fn apply_dismantle(st: &mut State, instance: u64, content: u16, yields: &[(u16, 
     let e = PROFILE_SLOTS + 32 * slot as usize;
     // The lock service 406 sets (`investment::item_lock`).
     anyhow::ensure!(profile[e + 0x18] & 1 == 0, "{instance:#x} is locked");
-    profile[e..e + 2].copy_from_slice(&[0xFF, 0xFF]);
-    profile[e + 8..e + 16].fill(0);
-    profile[e + 0x10..e + 0x14].fill(0);
+    write_slot(&mut profile, slot, 0xFFFF, 0, 0);
     for (ci, q, b) in yields {
         let (first, n, scope) = bucket(*b).ok_or_else(|| anyhow::anyhow!("unknown bucket {b:#x}"))?;
         if scope == 1 {
@@ -1232,9 +1279,7 @@ fn apply_dismantle(st: &mut State, instance: u64, content: u16, yields: &[(u16, 
                 .ok_or_else(|| anyhow::anyhow!("bucket {b:#x} is full"))?;
             let have = profile_entry(&profile, at).1;
             let after = crate::player_store::capped(*ci, have, i64::from(have) + i64::from(*q)) as u32;
-            let x = PROFILE_SLOTS + 32 * at as usize;
-            profile[x..x + 2].copy_from_slice(&ci.to_le_bytes());
-            profile[x + 0x10..x + 0x14].copy_from_slice(&after.to_le_bytes());
+            write_slot(&mut profile, at, *ci, 0, after);
         }
     }
     st.profile = profile;
@@ -1972,7 +2017,7 @@ fn mission_items_step() -> anyhow::Result<bool> {
 pub(crate) fn give_mission_items_now() -> anyhow::Result<bool> {
     give_mission_items(&mut State {
         sales: Default::default(), account: Default::default(), profile: vec![0; crate::progression::layout::OBJECT_BYTES], template: include_bytes!("../../../../fixtures/56578/vendor/vendor-item-template.obj").to_vec(),
-        next_soid: FIRST_PURCHASE_SOID, oracle: oracle_path(), refunds: Vec::new(), account_instances: Default::default(),
+        next_soid: FIRST_PURCHASE_SOID, oracle: oracle_path(), refunds: Vec::new(), account_instances: Default::default(), guardian: None,
     })
 }
 
@@ -2028,7 +2073,7 @@ fn give_mission_items(st: &mut State) -> anyhow::Result<bool> {
                 new += usize::from(gave.is_some());
                 // Without its element the client waits for the item forever: the Director stays empty.
                 if let Some(item) = gave.map(|p| p.item).filter(|i| i.instance != 0) {
-                    let light = crate::content::least_light(item.content);
+                    let light = crate::rewards::mission_items::given_light(item.content);
                     match item_sidecar_lit(&st.template, item.instance, item.content, light, crate::content::drop_light_enabled(), |e| Ok(encode(&st.oracle, "0x80801732", e, "item")?.0)) {
                         Ok(built) => element = Some(with_perks(item.content, built)),
                         Err(e) => {
@@ -2177,6 +2222,36 @@ mod tests {
         assert_eq!(equips(a, |e| e.done), second, "a late older one does not move it back");
     }
 
+    /// The inventory screen sorts a bucket by the slots' serials (56578 `0x9EE510`): what came last is first, wherever it lies.
+    #[test]
+    fn what_came_last_has_the_highest_serial() {
+        let mut p = vec![0u8; crate::progression::layout::OBJECT_BYTES];
+        let at = |s: u16| PROFILE_SLOTS + 32 * s as usize;
+        let serial = |p: &[u8], s: u16| u32::from_le_bytes(p[at(s) + 0x14..at(s) + 0x18].try_into().unwrap());
+        (0..340).for_each(|s| p[at(s)..at(s) + 2].fill(0xFF));
+        // A record from before: no serials, the newer instance in the earlier slot.
+        for (s, instance) in [(93u16, 0x30Du64), (94, 0x30B), (95, 0x30C)] {
+            p[at(s)..at(s) + 2].copy_from_slice(&3598u16.to_le_bytes());
+            p[at(s) + 8..at(s) + 16].copy_from_slice(&instance.to_le_bytes());
+        }
+        p[at(94) + 0x18] = 1;
+        write_slot(&mut p, 94, 0xFFFF, 0, 0);
+        write_slot(&mut p, 94, 3598, 0x400, 1);
+        assert_eq!([93, 94, 95].map(|s| serial(&p, s)), [2, 3, 1]);
+        assert_eq!(p[at(94) + 0x18], 0, "the lock went with the item that had it");
+        write_slot(&mut p, 0, 869, 0, 5);
+        write_slot(&mut p, 1, 870, 0, 5);
+        write_slot(&mut p, 0, 869, 0, 6);
+        assert!(serial(&p, 0) > serial(&p, 1), "a stack that changes is the newest");
+        if std::env::var_os("D1_EBOOT").is_none() {
+            return; // the codec is the game's own
+        }
+        // The client's codec carries both numbers.
+        let sent = encode("", "0x80801743", &p, "serials").unwrap().0;
+        let back = decode_object("", "0x80801743", &sent, "serials").unwrap();
+        assert_eq!(back[PROFILE_SERIAL..at(95) + 32], p[PROFILE_SERIAL..at(95) + 32]);
+    }
+
     #[test]
     fn two_players_with_the_same_wallet_do_not_share_an_account_payload() {
         let who = |n: u64| crate::player_store::Identity { account: 0xD101_0000_0000_0001 + n, character: 0xD101_0000_0000_0101 + n, profile: 0xD101_0000_0000_0201 + n };
@@ -2269,7 +2344,7 @@ mod tests {
         }
         let mut account = BTreeMap::new();
         account.insert(308, (869, glimmer));
-        State { sales: parse_sales(TSV), account, profile, template: vec![0; 184], next_soid: 0x601, oracle: String::new(), refunds: Vec::new(), account_instances: BTreeMap::new() }
+        State { sales: parse_sales(TSV), account, profile, template: vec![0; 184], next_soid: 0x601, oracle: String::new(), refunds: Vec::new(), account_instances: BTreeMap::new(), guardian: None }
     }
 
     fn with_rifle(s: &mut State, slot: usize, instance: u64, equipped: bool) {
@@ -2545,6 +2620,14 @@ mod tests {
         assert_eq!(&s.profile[PROFILE_SLOTS + 32 * 210..PROFILE_SLOTS + 32 * 210 + 2], &840u16.to_le_bytes());
         assert!(sidecar.is_some());
         publish(&s, sidecar, "test purchase", None).unwrap();
+    }
+
+    #[test]
+    fn a_change_begun_for_one_guardian_is_not_published_for_another() {
+        let mut s = st(0);
+        assert!(still_plays(&s, "no store").is_ok());
+        s.guardian = Some(0xD100_0000_0000_0111);
+        assert!(still_plays(&s, "another plays").is_err());
     }
 
     /// A new item without its element is caught, in the inventory and in the vault; an older one is none of this push's business.

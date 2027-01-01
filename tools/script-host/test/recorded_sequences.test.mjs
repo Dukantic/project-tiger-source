@@ -177,6 +177,7 @@ async function replay(world, { seconds, wipeAt, assist = true, kinds = ["squad",
   const seen = [];
   const sections = []; // of a score: [mask, script seconds]
   const parts = [];
+  const ends = []; // of the activity: [5 results or 6 over, script seconds]
   const playing = new Map(); // row -> the playing id: a part change keeps it
   let wiped = false;
   let tick = 0;
@@ -186,6 +187,7 @@ async function replay(world, { seconds, wipeAt, assist = true, kinds = ["squad",
       if (m.type === "activity_complete") completeAt ??= tick / session.tickHz;
       if (m.type !== "rows") continue;
       for (const c of m.changes) {
+        if (c.kind === "lifetime" && c.state.state >= 5) ends.push([c.state.state, tick / session.tickHz]);
         if (c.kind === "music") sections.push([c.state.sections, tick / session.tickHz]);
         if (c.kind !== "sequence") continue;
         const key = `${c.item.bundle}:${c.item.typeIndex}`;
@@ -214,7 +216,7 @@ async function replay(world, { seconds, wipeAt, assist = true, kinds = ["squad",
     for (const [second, message] of at) if (tick === Math.round(second * session.tickHz)) send(message);
     send({ now: tick, type: "tick" });
   }
-  return { seen, rows, sections, parts, completeAt, plays: (name) => seen.filter((s) => s[0] === name && s[1] === "play") };
+  return { seen, rows, sections, parts, ends, completeAt, plays: (name) => seen.filter((s) => s[0] === name && s[1] === "play") };
 }
 
 const world = "act_mars_m01_valley";
@@ -490,6 +492,13 @@ describe("the recorded sequences writer on the content export", { skip }, () => 
     assert.equal((await replay(world, { seconds: 30, phaseIndex: 1, kinds: ["ready"] })).plays("seq_d_o3_s016").length, 0, "nobody crosses it");
   });
 
+  it("replay: Cayde's Stash is over at once after its last line (7 s)", async () => {
+    const { ends, seen } = await replay("mission_elevator", { seconds: 900 });
+    const line = seen.findLast((x) => x[0] === "cdm_ele_010_180_dialogue_sequence");
+    assert.deepEqual(ends.map((e) => e[0]), [5, 6]);
+    assert.ok(ends[1][1] - ends[0][1] < 1 && ends[0][1] >= line[3] + 7, JSON.stringify([ends, line]));
+  });
+
   it("replay: Cayde's Stash gives its score its sections, the last two with the boss, and takes none back after a wipe", async () => {
     const { sections, completeAt } = await replay("mission_elevator", { seconds: 900 });
     assert.ok(completeAt, "the mission completes");
@@ -754,6 +763,18 @@ describe("the recorded sequences writer on the content export", { skip }, () => 
       assert.equal(plays(line).length, 1, `${world} ${line}`);
       const after = seen.find((s) => s[0] === line && s[1] === "stop")?.[3] - plays(line)[0][3];
       assert.ok(after > longest && after < longest + 1.5, `${line} is stopped after ${after} s`);
+    }
+  });
+
+  it("replay: the Ghost speaks at the steps of the Year 1 missions whose recorded moment our scripts do not see", async () => {
+    for (const [name, phaseIndex, lines] of [
+      ["act_mars_m07_lowergarden", 4, ["glyph_a_scan", "glyph_a_surge", "spire", "glyph_b_surge", "kiosk_complete", "door_open"].map((x) => `seq_dialog_lowergarden_${x}`)],
+      ["act_moon_m3_lowercitadel", 3, ["seq_d_o2_s03", "seq_d_o2_s05"]],
+      ["act_moon_m7_selection", 3, ["seq_dialog_selection_boss", "seq_dialog_selection_outro"]],
+      ["act_moon_m6_reactor", 5, ["seq_dialog_reactor_destroy"]],
+    ]) {
+      const { plays } = await replay(name, { seconds: 500, phaseIndex });
+      assert.deepEqual(lines.map((l) => [l, plays(l).length]), lines.map((l) => [l, 1]), name);
     }
   });
 
