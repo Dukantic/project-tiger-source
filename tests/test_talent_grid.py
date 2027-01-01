@@ -26,10 +26,12 @@ def make_step_blob(tg, node_specs):
         start = len(blob)
         if ab_entries:
             blob += struct.pack("<QII", len(ab_entries), tg.ABILITY_LIST, 0)
-            for option, target, row, slot in ab_entries:
+            for option, target, row, slot, *names in ab_entries:
                 entry = bytearray(16)
                 struct.pack_into("<I", entry, 0, option)
                 entry[4] = target
+                # the entry it replaces, {node, step, entry}; none as a rule
+                entry[8:0xB] = bytes(names or (0xFF, 0xFF, 0xFF))
                 entry[0xB] = row
                 struct.pack_into("<I", entry, 0xC, slot)
                 blob += entry
@@ -78,6 +80,18 @@ class TalentGridTests(unittest.TestCase):
             for bad_idx in (-1, 3, 99):
                 with self.assertRaises(ValueError):
                     tg.abilities(132, [0, bad_idx])
+
+    def test_an_override_goes_into_the_slot_of_the_entry_it_names(self):
+        tg = self.tg
+        blob, nodes = make_step_blob(tg, [
+            (tg.NO_SET, [(tg.NO_SET, 7, 7, 3)], []),           # jump
+            (tg.NO_SET, [(tg.NO_SET, 9, 9, 1, 0, 0, 0)], []),  # replaces it, whatever its own slot
+        ])
+        with patch.object(tg, "read_grid", return_value=(0x12345678, blob, nodes)):
+            self.assertEqual(tg.abilities(1, [0])["slots"][3]["row"], 7)
+            slots = tg.abilities(1, [0, 1])["slots"]
+            self.assertEqual((slots[3]["row"], slots[1]["row"]), (9, 0xFF))
+            self.assertEqual(tg.abilities(1, [1])["slots"][3]["row"], 0xFF)
 
     def test_missing_abilities_are_distinct_from_selected_row_zero(self):
         tg = self.tg
