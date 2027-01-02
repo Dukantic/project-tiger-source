@@ -345,7 +345,8 @@ def begin_underdock():
 
 script sc_underdock():
     pt_on_dock.reset()
-    sleep_until(pt_on_dock.is_triggered())
+    # or the yard is clear: no waypoint leads up to the dock, so a player stood in an empty yard (ours)
+    sleep_until(pt_on_dock.is_triggered() or tanker_done)
     place_squads([], [sq_underdock_hive])
     place_squads([], [sq_underdock_fallen])
     sleep_until(squads_dead([], [sq_underdock_fallen]))

@@ -11,6 +11,7 @@
 # containers open with it. The ghost scan and the clue loot are not written.
 
 player_objective po_open
+nav_point ap_lock_real
 player_objective po_clues_collect
 nav_point ap_clues_interact
 encounter_handle bundle_6387377f
@@ -32,8 +33,10 @@ def done(o):
 
 script main():
     show(po_open)
+    po_open.nav_point_activate(ap_lock_real)  # waypoint: by analogy (ours)
     pt_near_crate.reset()
     sleep_until(pt_near_crate.is_triggered())
+    po_open.nav_point_clear()  # waypoint: by analogy (ours)
     done(po_open)
     show(po_clues_collect)
     po_clues_collect.nav_point_activate(ap_clues_interact)  # waypoint: by analogy (ours)

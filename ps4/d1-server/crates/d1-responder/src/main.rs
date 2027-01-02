@@ -3705,7 +3705,7 @@ const KNOBS: &[(&str, &str, &str)] = &[
     ("D1_MP_FIRETEAM_CAP", "3", "MP(H): the fireteam cap with no activity selected"),
     ("D1_ROSTER_ACTIVITY", "0", "MP(H): 1 = a player's roster card names the activity it is in, and the server answers its friends' Player Details page, which shows it"),
     ("D1_CLANS", "<unset>", "MP(H): TSV of the clans (id<TAB>name<TAB>tag<TAB>member,member): on the players' cards and the roster's Clan page; unset = the cards as stored, without the stand-in D1Guardian; clans.rs"),
-    ("D1_MP_FRIENDS", "<unset>", "MP(H): TSV of accepted friend pairs (name<TAB>name) the in-game roster lists; unset = every player of the set"),
+    ("D1_MP_FRIENDS", "<unset>", "MP(H): TSV of accepted friend pairs (name<TAB>name) the in-game roster lists; unset, or a player with no pair = every player of the set"),
     ("D1_BOT_CARDS", "0", "1 = answer for the accounts of fireteam bots (the lab's together.py) with the cards of the server's own player, named Bot N"),
     ("D1_BOT_FRIENDS", "<unset>", "JSON file the lab's friends.py writes: with D1_MP=1, the friends nobody plays whom it lists are in the roster of this server's one player, and can be invited. Refused unless every address of the server is this machine's loopback; gone when a second player comes"),
     ("D1_CHAT", "0", "1 (with D1_MP): the chat mod's channels, commands and moderation; needs shadnet-server --mod-forward; chat.rs"),
@@ -4004,15 +4004,19 @@ fn unlock_flag_override() -> Option<(Vec<u8>, Vec<u8>)> {
     Some((b503, b205))
 }
 
+fn modifier_flags_on() -> bool {
+    std::env::var("D1_MODIFIER_FLAGS").is_ok_and(|v| v.trim() == "1")
+}
+
 /// `D1_MODIFIER_FLAGS=1`: the flags of the week's modifiers besides, as far as the container's 50 have room, so that the
 /// Director's cards list the modifiers the activity host puts in force ([`d1_bap::modifier_weeks`], #2148).
 fn with_modifier_flags(indices: Vec<u16>) -> Vec<u16> {
-    if !std::env::var("D1_MODIFIER_FLAGS").is_ok_and(|v| v.trim() == "1") {
+    if !modifier_flags_on() {
         return indices;
     }
     let (out, left) = d1_bap::modifier_weeks::with_week(&indices, 50, d1_bap::modifier_weeks::now(), unlock_clock());
     for g in left {
-        warn!("      D1_MODIFIER_FLAGS: no room for the modifiers of activities {:?}; they are in force, but not on the cards", g.activities);
+        warn!("      D1_MODIFIER_FLAGS: no room in the 50 for the modifiers of activities {:?}; the cards have them from the account's own list", g.activities);
     }
     out
 }

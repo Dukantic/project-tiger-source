@@ -20,6 +20,7 @@ nav_point ap_goto_fortress
 player_objective po_discover
 nav_point ap_goto_discovery
 player_objective po_kill_defenses
+nav_point ap_goto_hideout
 player_objective po_surprise
 player_objective po_info
 encounter_handle bundle_7af7ed6c
@@ -55,14 +56,18 @@ script main():
     po_discover.nav_point_clear()  # waypoint: by analogy (ours)
     done(po_discover)
     show(po_kill_defenses)
+    po_kill_defenses.nav_point_activate(ap_goto_hideout)  # waypoint: by analogy (ours)
     bundle_7af7ed6c.begin_defenses()
     sleep_until(bundle_7af7ed6c.defenses_cleared())
+    po_kill_defenses.nav_point_clear()  # waypoint: by analogy (ours)
     done(po_kill_defenses)
     show(po_surprise)
     bundle_7af7ed6c.begin_surprise()
     sleep_until(bundle_7af7ed6c.surprise_cleared())
     done(po_surprise)
     show(po_info)
+    po_info.nav_point_activate(ap_goto_discovery)  # waypoint: by analogy (ours)
     bundle_7af7ed6c.arm_intel()
     sleep_until(bundle_7af7ed6c.hideout_reached())
+    po_info.nav_point_clear()  # waypoint: by analogy (ours)
     done(po_info)
