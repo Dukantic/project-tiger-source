@@ -196,6 +196,10 @@ impl RowTable {
         self.split_authority = true;
     }
 
+    pub fn split_authority(&self) -> bool {
+        self.split_authority
+    }
+
     /// The world's authority table, as its list or the join grant gave it.
     pub fn authority(&self) -> Option<&SensorAuthority> {
         self.authority.as_ref()
@@ -215,6 +219,16 @@ impl RowTable {
         (!self.in_flight).then(|| {
             self.in_flight = true;
             FramePlan { gen: self.gen, full: false, init: false, authority: Some(authority), entries: Vec::new() }
+        })
+    }
+
+    /// The squads `of` names, for a game that is to forget what it counted of them ([`crate::row_encoders::fresh_squad`]).
+    pub fn plan_fresh_squads(&mut self, of: impl Fn(&RowKey) -> bool) -> Option<FramePlan> {
+        let listed = self.rows.iter().filter(|(k, _)| of(k) && (self.send_unlisted || self.listed.contains(k)));
+        let entries: Vec<_> = listed.filter_map(|(k, r)| Some((*k, crate::row_encoders::fresh_squad(k, r)?))).collect();
+        (!self.in_flight && !entries.is_empty()).then(|| {
+            self.in_flight = true;
+            FramePlan { gen: self.gen, full: false, init: false, authority: None, entries }
         })
     }
 
@@ -506,6 +520,20 @@ mod tests {
 
     fn names(p: &FramePlan) -> Vec<i16> {
         p.entries.iter().map(|(k, _)| k.index).collect()
+    }
+
+    #[test]
+    fn squads_start_anew_in_a_frame_of_their_own() {
+        let squad = RowKey { kind: crate::row_encoders::KIND_SQUAD, ..key(7) };
+        let placed = Row { has_b: true, ..row(5) };
+        let mut t = RowTable::new(3);
+        t.load_world(vec![(key(0), row(1)), (squad, placed.clone())], None);
+        assert_eq!(t.plan_fresh_squads(|_| false), None);
+        let p = t.plan_fresh_squads(|_| true).unwrap();
+        assert!(!p.full && !p.init && p.authority.is_none());
+        assert_eq!(p.entries, [(squad, Row { b: Some((crate::sense::SQUAD_B_TAG, vec![0; 0xA0])), ..placed.clone() })]);
+        t.sent(&p, Instant::now());
+        assert_eq!(t.get(&squad), Some(&placed), "the table's row is as it was");
     }
 
     #[test]

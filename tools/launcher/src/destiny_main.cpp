@@ -523,6 +523,7 @@ void showChoice(bool home) {
     // Back at the home screen: no session, so no item manager address and the Items button is idle again.
     app.itemsPort = 0;
     d1items::hostedEnd();
+    if (home) d1items::endWithGame();  // (false: a start goes through here too)
     invalidate();
 }  // the phase picks the screen
 // `id` names the text in the timeline (never the text itself: it may hold log lines).
@@ -842,7 +843,7 @@ std::wstring sessionEnvironment(bool hosted, const std::string& relayUrl, const 
     if (!folder.empty()) d1lw::makeDirs(folder);
     const std::wstring markFile = folder.empty() ? std::wstring() : folder + L"\\" + widen(d1l::markFileName(t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond));
     const d1_ingame::Paths report = inGameReportPaths();
-    const auto add = d1l::sessionEnvAdditions(hosted, noticeOff(), narrow(noticeFilePath()), narrow(markFile), d1items::hostedUrl(), narrow(report.request),
+    const auto add = d1l::sessionEnvAdditions(hosted, noticeOff(), narrow(noticeFilePath()), narrow(markFile), hosted ? d1items::hostedUrl() : d1items::localUrl(), narrow(report.request),
                                               narrow(report.result), app.testPlay);
     if (hosted) {
         current = d1l::withEnvEntry(current, d1l::kPlayerNameEnv, d1l::accountNameOk(playerName) ? widen(playerName) : std::wstring());
@@ -1504,6 +1505,15 @@ void launch() {
     // Our servers: a free local port for the item manager (the relay client listens on it once the server offers items; the game is told the same
     // address). No port found: no item manager this session, nothing else changes.
     app.itemsPort = app.hosted && !app.testTogether ? d1items::hostedBegin() : (d1items::hostedEnd(), 0);  // a shared set of testers has none
+    // This PC: the item manager comes with the game, unless Settings say no.
+    if (!app.hosted && app.friends.empty()) {
+        const d1l::ItemsButton items = d1items::button(false, true);
+        if (d1l::startItemsWithGame(d1l::settingsFromKnobs(d1l::parseKnobs(readFile(settingsFile()))).startItems, items)) {
+            logEvent(d1items::autoStart() ? L"item manager: started with the game" : L"item manager: could not start (the bundled Python did not run)");
+        } else {
+            logEvent(items.enabled ? L"item manager: not started (switched off in Settings)" : L"item manager: not started: " + widen(items.tip));
+        }
+    }
     const d1l::Command cmd = commandFor(app.session, false);
     std::wstring wide = widen(cmd.line());
 
@@ -2260,7 +2270,7 @@ void tick() {
             // here. A mission started from Missions & strikes has no way to Orbit: holding triangle on the Activity Rewards screen goes
             // nowhere. End session ends this session's processes like Cancel and returns to the menu.
             ShowWindow(app.window, SW_SHOWMINNOACTIVE);
-            const std::string off = app.hosted ? std::string() : d1l::scriptsOffNote(readFile(app.logPath));
+            const std::string off = app.hosted ? std::string() : d1l::scriptsNote(readFile(app.logPath));
             setStatus(widen(d1l::playingTitle(missionRoute())), widen(off + (off.empty() ? "" : "  ") + d1l::playingDetail(missionRoute(), app.hosted)));
             SetForegroundWindow(game);
         }
@@ -2283,8 +2293,9 @@ void tick() {
                 if (graphics.empty()) graphics = d1l::graphicsWaitDetail(readFile(widen(app.runFolderLogged) + sub));
             }
         }
-        if (!app.hosted && app.notice.find(L"Mission scripts: off") == std::wstring::npos) {
-            if (const std::string off = d1l::scriptsOffNote(readFile(app.logPath)); !off.empty()) addNotice(widen(off));
+        if (!app.hosted) {
+            const std::wstring note = widen(d1l::scriptsNote(readFile(app.logPath)));
+            if (!note.empty() && app.notice.find(note) == std::wstring::npos) addNotice(note);
         }
         setStatus(head, !graphics.empty() ? widen(graphics) : !app.notice.empty() ? app.notice : !waiting.empty() ? widen(waiting) : lastLogLine());
     }
@@ -2883,12 +2894,6 @@ void webUiMessage(const std::string& json) {
         const int activity = testTarget && session == d1l::Session::Mission1 ? action.activity : 0;
         app.session = session;
         app.activity = activity;
-        // "Start the item manager with the launcher" (Settings) applies to a Test server Play only: the item manager is a Test server feature.
-        if (testTarget && !app.togetherRequested && d1l::startItemsWithLauncher(d1l::settingsFromKnobs(d1l::parseKnobs(readFile(settingsFile()))).startItems,
-                                                      d1items::button(action.target == "test", true))) {
-            logEvent(d1items::autoStart() ? L"item manager: started with the Test server Play (Settings)"
-                                          : L"item manager: could not start with the Test server Play (the bundled Python did not run)");
-        }
         syncWebHome();  // hides the home: the Play's own screens are the ImGui ones
         start(session, activity);
         app.testRequested = false;

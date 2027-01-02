@@ -81,10 +81,15 @@ std::string lastLines(std::string_view text, std::size_t count) {
     return out;
 }
 
-std::string scriptsOffNote(std::string_view log) {
-    const std::size_t at = log.find("Mission scripts: off");
-    if (at == std::string_view::npos) return {};
-    return std::string(log.substr(at, log.find_first_of("\r\n", at) - at));
+std::string scriptsNote(std::string_view log) {
+    std::string out;
+    for (const std::string_view start : {"Mission scripts: off", "Patrols: their"}) {
+        const std::size_t at = log.find(start);
+        if (at == std::string_view::npos) continue;
+        if (!out.empty()) out += "  ";
+        out += log.substr(at, log.find_first_of("\r\n", at) - at);
+    }
+    return out;
 }
 
 std::string runFolderFromLog(std::string_view log) {
@@ -415,7 +420,7 @@ LauncherSettings settingsFromKnobs(const std::map<std::string, std::string>& kno
     s.native = isOn(knobs, kKnobNative);
     s.noIdleKick = isOn(knobs, kKnobNoIdleKick);
     s.ascendToLight = isOn(knobs, kKnobAscendToLight);
-    s.startItems = isOn(knobs, kKnobStartItems);
+    { const char* t = get(knobs, kKnobStartItems); s.startItems = !(t && std::string_view(t) == "0"); }  // on unless "0", as Tower characters
     s.autoReports = autoReportsEnabled(knobs);
     {
         const char* a = get(knobs, kKnobDiscord);
@@ -457,7 +462,7 @@ std::map<std::string, std::string> settingsToKnobs(const LauncherSettings& s) {
     k[kKnobNative] = flag(s.native);
     k[kKnobNoIdleKick] = flag(s.noIdleKick);
     k[kKnobAscendToLight] = flag(s.ascendToLight);
-    k[kKnobStartItems] = flag(s.startItems);
+    k[kKnobStartItems] = s.startItems ? "" : "0";
     // On is the default and is written as an empty value (read as on); "0" is the player's choice to turn it off.
     k[kKnobAutoReports] = s.autoReports ? "" : "0";
     k[kKnobDiscord] = s.discord ? "" : "0";

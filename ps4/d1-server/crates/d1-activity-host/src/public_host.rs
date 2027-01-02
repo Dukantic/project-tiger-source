@@ -36,7 +36,7 @@
 //! The hooks in `state.rs` are marked `stream G` and do nothing unless the instance was given a
 //! [`PublicHost`] (`D1_AH_PUBLIC_HOST=1` in `main.rs`).
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{hash_map::Entry, BTreeMap, BTreeSet, HashMap};
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -944,6 +944,19 @@ impl PublicRows {
         Some(c)
     }
 
+    /// The ambient run's squads.
+    fn squads(&self) -> impl Iterator<Item = &RowKey> {
+        self.values.keys().filter(|k| k.kind == crate::row_encoders::KIND_SQUAD && self.routed.contains(k) && !self.mission_keys.contains(k))
+    }
+
+    /// [`crate::row_encoders::fresh_squad`] of one of them.
+    fn fresh_squad(&self, key: &RowKey) -> Option<SensorClientRef> {
+        let row = self.values.get(key).filter(|_| self.routed.contains(key) && !self.mission_keys.contains(key))?;
+        let mut c = crate::row_encoders::fresh_squad(key, row)?.to_client(*key);
+        self.on_own_clock(&mut c);
+        Some(c)
+    }
+
     /// An ambient run's row has its times on that run's clock: this connection's instead.
     fn on_own_clock(&self, c: &mut SensorClientRef) {
         let key = key_of(c);
@@ -1002,7 +1015,7 @@ pub struct PublicHost {
     /// The ambient runs, by instance host id, shared by every connection to the instance.
     ambient_runs: Arc<Mutex<AmbientRuns>>,
     /// Where chests and material nodes can stand ([`Self::with_world_loot`]), and those of each running instance.
-    loot_sites: Arc<crate::world_loot::Sites>,
+    loot_dir: std::path::PathBuf,
     loot: Arc<Mutex<HashMap<u64, WorldLoot>>>,
     /// The joined client's identity (the registry's key), and its 8-byte key (the open world's).
     identity: crate::rewards::CharacterRef,
@@ -1045,6 +1058,8 @@ pub struct PublicHost {
     /// Another member of the shared instance runs its world, so this client is not granted it: a
     /// game spawns what it is granted, whoever else has it too (`crate::shared_scripts`).
     guest: bool,
+    /// This member's game ran the area before and lost it.
+    had_it: bool,
     /// This member took the squads of the area over and is about to be granted it ([`Self::take_squads_over`]).
     has_squads: bool,
     /// The grant this client gets if the one who runs the world leaves.
@@ -1101,7 +1116,7 @@ impl PublicHost {
             services: None,
             ambient: None,
             ambient_runs: Arc::new(Mutex::new(AmbientRuns::default())),
-            loot_sites: Arc::default(),
+            loot_dir: Default::default(),
             loot: Arc::default(),
             own_clock: None,
             squad_losses: HashMap::new(),
@@ -1118,6 +1133,7 @@ impl PublicHost {
             peer_slot: None,
             guest: false,
             has_squads: false,
+            had_it: false,
             grant_held_back: None,
             seen: BTreeMap::new(),
             record_held: false,
@@ -1182,8 +1198,12 @@ impl PublicHost {
                 runs.counts.insert(mine(&RowKey { group: k.2, kind: k.1, index: k.3 }), live);
             }
         }
-        let Some(known) = runs.squads.get(&self.host_id) else { return Vec::new() };
-        known.iter().filter_map(|(key, b)| self.routed.squad_with(key, b, runs.counts.get(&mine(key)).copied())).collect()
+        let known = runs.squads.get(&self.host_id);
+        let told = |key: &RowKey| known.and_then(|k| self.routed.squad_with(key, k.get(key)?, runs.counts.get(&mine(key)).copied()));
+        // Its game had the area before: what it counted then is no longer so.
+        let anew = |key: &RowKey| self.had_it.then(|| self.routed.fresh_squad(key)).flatten();
+        let keys = known.into_iter().flat_map(|k| k.keys()).chain(self.routed.squads().filter(|_| self.had_it));
+        keys.collect::<std::collections::BTreeSet<_>>().into_iter().filter_map(|key| told(key).or_else(|| anew(key))).collect()
     }
 
     /// The member who ran the world left it and this one runs it now: its grant, as a frame of
@@ -1221,7 +1241,7 @@ impl PublicHost {
             let count = self.renewals.entry(block).or_default();
             *count = count.saturating_add(1);
         }
-        (self.guest, self.has_squads) = (true, false);
+        (self.guest, self.has_squads, self.had_it) = (true, false, true);
         self.grant_held_back = Some(grant);
         (self.gave_up, self.renew_due) = (BTreeMap::new(), 0);
         if let Some(b) = self.last_built.as_mut() {
@@ -1457,9 +1477,10 @@ impl PublicHost {
         self
     }
 
-    /// The chests and material nodes of the public areas, beside their ambient scripts (`D1_AH_PUBLIC_AMBIENT`).
-    pub fn with_world_loot(mut self, sites: crate::world_loot::Sites) -> Self {
-        self.loot_sites = Arc::new(sites);
+    /// The chests and material nodes of the public areas, beside their ambient scripts (`D1_AH_PUBLIC_AMBIENT`): `dir` has their
+    /// export. It is read when an instance starts, as a player's first session can begin before it is there.
+    pub fn with_world_loot(mut self, dir: std::path::PathBuf) -> Self {
+        self.loot_dir = dir;
         self
     }
 
@@ -1562,12 +1583,19 @@ impl PublicHost {
                 bundles.push(c.name_hash);
             }
         }
-        if let (Some(sites), Ok(mut loot)) = (self.loot_sites.get(world), self.loot.lock()) {
-            loot.entry(host_id).or_insert_with(|| {
-                let new = WorldLoot::new(sites, |k| list.iter().any(|c| key_of(c) == *k));
-                tracing::info!("⭐ public instance {host_id:#018x} ({destination:?} region {region}): {} chests and material nodes", new.len());
-                new
-            });
+        if let Ok(mut loot) = self.loot.lock() {
+            if let Entry::Vacant(free) = loot.entry(host_id) {
+                match crate::world_loot::load(&self.loot_dir, &[world]) {
+                    Ok(sites) => {
+                        if let Some(sites) = sites.get(world) {
+                            let new = WorldLoot::new(sites, |k| list.iter().any(|c| key_of(c) == *k));
+                            tracing::info!("⭐ public instance {host_id:#018x} ({destination:?} region {region}): {} chests and material nodes", new.len());
+                            free.insert(new);
+                        }
+                    }
+                    Err(e) => tracing::warn!("⚠ no chests or material nodes in {destination:?} region {region}: {e}"),
+                }
+            }
         }
         let Ok(mut runs) = self.ambient_runs.lock() else { return };
         if runs.runs.contains_key(&host_id) || runs.none.contains(&host_id) {
@@ -2902,7 +2930,7 @@ mod tests {
         assert_eq!(last(), (7, 1, 0, all));
         assert!(a.take_over().is_none(), "it runs it");
         a.gave_up(7, Instant::now());
-        assert!(a.hand_over().is_some_and(|f| f.is_ok()) && a.hand_over().is_none(), "once");
+        assert!(a.hand_over().is_some_and(|f| f.is_ok()) && a.hand_over().is_none() && a.had_it, "once");
         assert_eq!(last(), (0, 0, 1, all));
         assert!(a.take_renewal(Instant::now() + Duration::from_secs(5)).is_none(), "nothing is due back");
         assert!(a.repeat_frame(&[0x56]).is_some());
@@ -3203,9 +3231,9 @@ mod tests {
         // The listed row stands in for a chest's; the other one the list does not name.
         let key = |kind, index| RowKey { group: t::AMBIENT_BUNDLE, kind, index };
         let site = |x: f32| Site { kind: crate::gather::Opened::Chest, places: vec![[x, 0.0, 0.0], [x + 100.0, 0.0, 0.0]] };
-        let sites = [("ambient_cosmo".to_string(), BTreeMap::from([(key(1, 9), site(0.0)), (key(4, 700), site(50.0))]))].into();
-        let template = template.with_world_loot(sites);
+        let sites = BTreeMap::from([(key(1, 9), site(0.0)), (key(4, 700), site(50.0))]);
         let host = 0xD1A0_0000_0000_0B91;
+        template.loot.lock().unwrap().insert(host, WorldLoot::new(&sites, |k| *k == key(1, 9)));
         let (mut a, mut b) = (template.clone(), template.clone());
         enter(&mut a, &log, 0xD1A0_0000_0000_0B92, 1, host, 0);
         let now = Instant::now();
@@ -3226,6 +3254,25 @@ mod tests {
         assert!(a.loot.lock().unwrap().contains_key(&host), "somebody is still there");
         b.on_leave(later);
         assert!(!a.loot.lock().unwrap().contains_key(&host), "an empty instance forgets them");
+    }
+
+    #[test]
+    fn an_area_has_its_chests_from_the_first_start_after_their_places_are_there() {
+        let (template, log, _, _) = ambient_template(true);
+        let dir = std::env::temp_dir().join(format!("d1-late-loot-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let template = template.with_world_loot(dir.clone());
+        let host = 0xD1A0_0000_0000_0B91;
+        for there in [false, true] {
+            if there {
+                std::fs::write(dir.join("ambient_cosmo.places.json"), "{}").unwrap();
+            }
+            let mut a = template.clone();
+            enter(&mut a, &log, 0xD1A0_0000_0000_0B92, 1, host, 0);
+            assert_eq!(a.loot.lock().unwrap().contains_key(&host), there);
+            a.on_leave(Instant::now());
+        }
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
@@ -3677,6 +3724,10 @@ mod tests {
         report(&b, &squad_b(generation.wrapping_sub(1), 0, &[1, 2]));
         b.has_squads = false;
         assert!(b.take_squads_over().is_empty());
+        // Had it, lost it, gets it back: its game forgets what it counted then.
+        (b.had_it, b.has_squads) = (true, false);
+        let anew = b.take_squads_over();
+        assert!(anew.iter().any(|c| key_of(c) == key) && anew.iter().all(|c| c.b_value == Some((crate::sense::SQUAD_B_TAG, vec![0; SQUAD_B_SIZE]))));
         b.on_leave(now);
         assert!(b.ambient_runs.lock().unwrap().squads.is_empty(), "an empty instance forgets them");
     }

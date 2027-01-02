@@ -257,6 +257,9 @@ pub const TAG_MUSIC: u32 = 0x8080_3116;
 /// detaches as the matches change (56578 0x122750, every fifth update: 0x122830 attaches, 0x1229c0 detaches); with the
 /// bool set it attaches only when the row's value changes. Its B (`0x8080048A`): `+4` the effect is on something.
 pub const KIND_HOP_ON: u8 = 24;
+/// `checkpoint_racing.race_track` of the four race maps.
+pub const KIND_RACE_TRACK: u8 = 25;
+pub const TAG_RACE_TRACK: u32 = 0x8080_3218;
 pub const TAG_HOP_ON: u32 = 0x8080_065C;
 pub const HOP_ON_LEN: usize = 96;
 /// The hop-on target "every player": a `0x80800C8F` holding one typed value, the empty `0x80800E32`.
@@ -332,6 +335,16 @@ const OBJECTIVE_DONE: u8 = 4;
 /// What the client reports of a carried object, a component of the object's B: a bool (somebody has it), the holder's
 /// key after it.
 pub const TAG_CARRY_STATE: u32 = 0x8080_0478;
+
+/// A squad's row with its bookkeeping as before any game ran it. A game that is granted an area copies each squad's B if a game
+/// ran it (`+0x1B`), its own from an earlier visit too, and makes what the row asks for less the lost and the standing in it
+/// (56578 0x103630, 0x102C10); from this one it starts the squad anew. None for a row without values or that is no squad.
+pub fn fresh_squad(key: &crate::rows::RowKey, row: &crate::rows::Row) -> Option<crate::rows::Row> {
+    let squad = key.kind == KIND_SQUAD && row.has_b && row.a.is_some();
+    squad.then(|| crate::rows::Row { b: Some((crate::sense::SQUAD_B_TAG, vec![0; SQUAD_B_SIZE])), ..row.clone() })
+}
+
+const SQUAD_B_SIZE: usize = 0xA0;
 
 /// A knob that is on only as `1`.
 fn knob(name: &str) -> bool {
@@ -1988,6 +2001,13 @@ impl RowEncoders {
     /// The squads that were asked for and fell to the last.
     pub fn squads_down(&self) -> Vec<RowKey> {
         self.squads.iter().filter(|(_, w)| w.all_down()).map(|(k, _)| *k).collect()
+    }
+
+    /// Whether the scripts hold this squad as placed and nobody of it has fallen.
+    pub fn stands_whole(&self, key: &RowKey) -> bool {
+        self.squads.get(key).is_some_and(|w| {
+            !w.empty && !w.gone && w.asked > 0 && w.fallen.iter().all(|n| *n == 0) && w.lost.iter().all(|n| *n == 0)
+        })
     }
 
     /// The row of a squad that fell to the last: nobody is asked for until the scripts place more. A client that enters the

@@ -41,9 +41,10 @@ int main() {
     EXPECT(runFolderFromLog("x\n2026-12-03T10:00:00Z run folder: C:\\runs\\a b\\play-1 (manifest.json, boot\\)\r\ny\n") == "C:\\runs\\a b\\play-1");
     EXPECT(runFolderFromLog("run folder: one (manifest.json)\nrun folder: two\n") == "two");
     EXPECT(runFolderFromLog("nothing here\n").empty());
-    EXPECT(scriptsOffNote("a\r\nMission scripts: off for this session. No Python found.\r\nb\r\n") == "Mission scripts: off for this session. No Python found.");
-    EXPECT(scriptsOffNote("Mission scripts: off for this session.") == "Mission scripts: off for this session.");
-    EXPECT(scriptsOffNote("Mission scripts: on\n").empty());
+    EXPECT(scriptsNote("a\r\nMission scripts: off for this session. No Python found.\r\nb\r\n") == "Mission scripts: off for this session. No Python found.");
+    EXPECT(scriptsNote("Mission scripts: off for this session.") == "Mission scripts: off for this session.");
+    EXPECT(scriptsNote("Mission scripts: on\n").empty());
+    EXPECT(scriptsNote("Patrols: their beacons come.\r\nMission scripts: off for this session.\r\n") == "Mission scripts: off for this session.  Patrols: their beacons come.");
     EXPECT(awaitingBootReport(true, false, 0));
     EXPECT(awaitingBootReport(false, true, 29999));
     EXPECT(!awaitingBootReport(false, false, 500));
@@ -213,12 +214,11 @@ int main() {
     LauncherSettings nat;
     nat.native = true;
     EXPECT(settingsToKnobs(nat).at("D1_LAUNCHER_NATIVE") == "1" && settingsFromKnobs(settingsToKnobs(nat)).native);
-    // "Start the item manager with the launcher": off by default, the launcher-only key, read back.
-    EXPECT(!settingsFromKnobs({}).startItems && settingsToKnobs(LauncherSettings{}).at("D1_LAUNCHER_START_ITEMS").empty());
+    // "Start the item manager with the game": on unless the file says "0"; an empty value is the old default's.
+    EXPECT(settingsFromKnobs({}).startItems && settingsFromKnobs({{"D1_LAUNCHER_START_ITEMS", ""}}).startItems && settingsToKnobs(LauncherSettings{}).at("D1_LAUNCHER_START_ITEMS").empty());
     LauncherSettings si;
-    si.startItems = true;
-    EXPECT(settingsToKnobs(si).at("D1_LAUNCHER_START_ITEMS") == "1" && settingsFromKnobs(settingsToKnobs(si)).startItems);
-    EXPECT(!settingsFromKnobs({{"D1_LAUNCHER_START_ITEMS", "0"}}).startItems);
+    si.startItems = false;
+    EXPECT(settingsToKnobs(si).at("D1_LAUNCHER_START_ITEMS") == "0" && !settingsFromKnobs(settingsToKnobs(si)).startItems);
     // "Automatic reports" and "Show what I'm playing in Discord": on by default (empty value), "0" when off, read back; an older D1_DISCORD=0 reads as off.
     EXPECT(settingsFromKnobs({}).autoReports && settingsFromKnobs({}).discord);
     EXPECT(settingsToKnobs(LauncherSettings{}).at("D1_LAUNCHER_AUTO_REPORTS").empty() && settingsToKnobs(LauncherSettings{}).at("D1_LAUNCHER_DISCORD").empty());

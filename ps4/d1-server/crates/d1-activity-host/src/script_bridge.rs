@@ -2298,9 +2298,9 @@ impl std::fmt::Debug for ScriptConfig {
 /// other activities have.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Patrols {
-    /// The table's lines (`scripts/patrol-activities.txt`) whose world has an export, with that export.
+    /// The table's lines (`scripts/patrol-activities.txt`), with where their world's export is, or will be ([`Self::ready`]).
     pub rows: Vec<(String, String)>,
-    /// The worlds that have none: those patrols play as without scripts.
+    /// The worlds that have none yet: those patrols play as without scripts.
     pub without: Vec<String>,
     pub runner: Vec<String>,
     /// The folder of the worlds' script folders.
@@ -2327,14 +2327,19 @@ impl Patrols {
         out.runner.push(runner.display().to_string());
         for line in text.lines().map(|l| l.split('#').next().unwrap_or("").trim()).filter(|l| !l.is_empty()) {
             let world = line.split_whitespace().nth(1).unwrap_or_default();
-            let export = content.map(|d| d.join(format!("{world}.json"))).filter(|p| p.is_file() && p.with_extension("ids.json").is_file());
-            match export {
-                Some(p) => out.rows.push((line.to_string(), p.display().to_string())),
-                None if out.without.iter().any(|w| w == world) => {}
-                None => out.without.push(world.to_string()),
+            let export = content.map(|d| d.join(format!("{world}.json")).display().to_string());
+            if !export.as_deref().is_some_and(Self::ready) && !out.without.iter().any(|w| w == world) {
+                out.without.push(world.to_string());
             }
+            out.rows.extend(export.map(|p| (line.to_string(), p)));
         }
         Ok(out)
+    }
+
+    /// Whether the export is there. On a player's first start it is still being read, one world after the other.
+    fn ready(export: &str) -> bool {
+        let p = std::path::Path::new(export);
+        p.is_file() && p.with_extension("ids.json").is_file()
     }
 
     fn sidecar_env(&self, activity: &str) -> Vec<(String, String)> {
@@ -2370,6 +2375,13 @@ impl ScriptConfig {
             }
             _ => (&self.sidecar, Vec::new()),
         }
+    }
+
+    /// The activity, when it is scripted now: a patrol is once its world's export is there.
+    fn scripted(&self, index: u16) -> Option<&ScriptedActivity> {
+        let a = self.activities.get(&index)?;
+        let export = self.patrols.as_ref().and_then(|p| p.rows.iter().find(|(l, _)| l.split_whitespace().next() == Some(index.to_string().as_str())));
+        export.is_none_or(|(_, export)| Patrols::ready(export)).then_some(a)
     }
 
     /// The oracle codec on its own thread.
@@ -2460,11 +2472,11 @@ impl ScriptConfig {
                         a.bundles_path = Some(export.clone());
                         activities.insert(a.index, a);
                     }
-                    tracing::info!("⭐ D1_AH_PUBLIC_AMBIENT=1 - {} patrols have their beacons' missions", p.rows.len());
+                    tracing::info!("⭐ D1_AH_PUBLIC_AMBIENT=1 - {} patrols have their beacons' missions", p.rows.iter().filter(|(_, export)| Patrols::ready(export)).count());
                     if !p.without.is_empty() {
                         tracing::warn!(
-                            "⚠ no beacon can be used in {}: no content export of lab/script-runner/tools/worldexport.py for them \
-                             (D1_AH_PUBLIC_PATROL_CONTENT, else D1_BUNDLES_DIR)",
+                            "⚠ no beacon can be used in {} until there is a content export of lab/script-runner/tools/worldexport.py for them \
+                             (D1_AH_PUBLIC_PATROL_CONTENT, else D1_BUNDLES_DIR); it is looked for whenever such a patrol starts",
                             p.without.join(", ")
                         );
                     }
@@ -2901,6 +2913,8 @@ pub struct ScriptBridge {
     /// `D1_AH_SCRIPTS_START_PHASE` (lab): activity index -> the phase its scripts start at.
     start_phase: HashMap<u16, u32>,
     launch: Launcher,
+    /// The patrol that was joined before its world's export was there.
+    unready: Option<u16>,
     rows: RowTable,
     encoders: RowEncoders,
     codec: Option<CodecWorker>,
@@ -2914,6 +2928,8 @@ pub struct ScriptBridge {
     frame_member: Option<u64>,
     /// Authority tables owed to members of a shared instance, each in a frame of its own.
     grants_wanted: VecDeque<(u64, d1_oracle::sensor::SensorAuthority)>,
+    /// Members whose game forgets its counts of the squads before its grant.
+    fresh_wanted: std::collections::BTreeSet<u64>,
     /// The rows of squads that fell go out before the next grant ([`Self::area_passes`]).
     fallen_first: bool,
     /// Full lists sent to every member.
@@ -3458,6 +3474,7 @@ impl ScriptBridge {
             config,
             start_phase: start_phase_table(),
             launch,
+            unready: None,
             rows,
             encoders,
             codec: None,
@@ -3467,6 +3484,7 @@ impl ScriptBridge {
             copy_in_flight: None,
             frame_member: None,
             grants_wanted: VecDeque::new(),
+            fresh_wanted: Default::default(),
             fallen_first: false,
             shared_lists: 0,
             codec_retry: None,
@@ -5324,13 +5342,21 @@ impl ScriptBridge {
     }
 
     fn join(&mut self, activity_index: u16, now: Instant) {
-        let Some(activity) = self.config.activities.get(&activity_index).cloned() else {
+        let known = self.config.activities.contains_key(&activity_index);
+        // A patrol somebody began without scripts stays so for all who come to it.
+        let activity = self.config.scripted(activity_index).filter(|_| self.unready != Some(activity_index) || !self.rows.split_authority());
+        let Some(activity) = activity.cloned() else {
+            self.unready = known.then_some(activity_index);
+            if known {
+                tracing::warn!("⚠ script bridge: patrol {activity_index} starts without its beacons: its world's export is not there yet");
+            }
             if let Some(old) = self.run.take() {
                 tracing::info!("script bridge: activity {activity_index} is not scripted; {} stops", old.activity.activity);
                 self.stop_run(old, now);
             }
             return;
         };
+        self.unready = None;
         self.begin_run(activity, activity_index, now);
     }
 
@@ -7997,6 +8023,11 @@ impl ScriptBridge {
         true
     }
 
+    /// `member`'s game comes back to an area it lost: before its next grant it starts the squads anew.
+    pub fn fresh_squads(&mut self, member: u64) {
+        self.fresh_wanted.insert(member);
+    }
+
     /// Send `member` this authority table; a newer one replaces one still waiting.
     pub fn grant(&mut self, member: u64, table: d1_oracle::sensor::SensorAuthority) {
         self.grants_wanted.retain(|(m, _)| *m != member);
@@ -8064,7 +8095,15 @@ impl ScriptBridge {
         if self.in_flight.is_none() && !backing_off {
             let fallen = if self.fallen_first { self.rows.plan() } else { None };
             self.fallen_first = fallen.is_some();
-            let grant = fallen.or_else(|| {
+            let fresh = || {
+                let member = self.grants_wanted.front().map(|g| g.0).filter(|m| self.fresh_wanted.contains(m))?;
+                self.fresh_wanted.remove(&member);
+                // Who fell stays down: only the squads the scripts hold as placed and whole.
+                let plan = self.rows.plan_fresh_squads(|k| self.encoders.stands_whole(k))?;
+                self.copy_in_flight = Some(member);
+                Some(plan)
+            };
+            let grant = fallen.or_else(fresh).or_else(|| {
                 let (member, table) = self.grants_wanted.pop_front()?;
                 let plan = self.rows.plan_grant(table)?;
                 self.copy_in_flight = Some(member);
@@ -8920,10 +8959,12 @@ pub(crate) mod tests {
             std::fs::write(content.join(f), "{}").unwrap();
         }
         let p = Patrols::find(&worlds, Some(&content)).unwrap();
+        let ready: Vec<_> = p.rows.iter().filter(|(_, export)| Patrols::ready(export)).cloned().collect();
         std::fs::remove_dir_all(&content).unwrap();
         let of = |(line, _): &(String, String)| line.split(' ').take(2).collect::<Vec<_>>().join(" ");
-        assert_eq!(p.rows.iter().map(of).collect::<Vec<_>>(), ["9 patrol_accel_com01", "96 patrol_accel_com01"]);
-        assert!(p.rows.iter().all(|(_, export)| export.ends_with("patrol_accel_com01.json")));
+        assert_eq!(ready.iter().map(of).collect::<Vec<_>>(), ["9 patrol_accel_com01", "96 patrol_accel_com01"]);
+        assert!(ready.iter().all(|(_, export)| export.ends_with("patrol_accel_com01.json")));
+        assert_eq!(p.rows.len(), 9, "the others can still come");
         assert_eq!(p.without, ["patrol_shat_com01", "patrol_plains_com01", "patrol_deltas_com01", "hiveship_patrols_1", "plaguelands_patrol"]);
         assert_eq!(Patrols::find(&worlds, None).unwrap().rows, [], "no export: every patrol as without scripts");
         // They run on the project's own runner, whatever the other activities run on.
@@ -8938,6 +8979,37 @@ pub(crate) mod tests {
         assert!(env.iter().any(|(k, v)| k == "D1_SCRIPTS_DIR" && v.ends_with("patrol_accel_com01")), "{env:?}");
         c.patrols = None;
         assert_eq!(c.sidecar_for(&a).0, c.sidecar);
+    }
+
+    #[test]
+    fn a_patrol_has_its_scripts_from_the_first_start_after_its_export_is_there() {
+        let content = std::env::temp_dir().join(format!("d1-patrol-late-{}", std::process::id()));
+        std::fs::create_dir_all(&content).unwrap();
+        let export = content.join("patrol_x.json");
+        let shared = Arc::new(Mutex::new(Shared::default()));
+        let with_patrol = || {
+            let mut b = bridge(&shared, false);
+            Arc::get_mut(&mut b.config).expect("one owner").patrols =
+                Some(Patrols { rows: vec![("165 patrol_x".into(), export.display().to_string())], ..Patrols::default() });
+            b
+        };
+        let (mut b, mut together) = (with_patrol(), with_patrol());
+        together.set_split_authority();
+        let t = Instant::now();
+        for b in [&mut b, &mut together] {
+            b.on_client_message(&join(7), 165, HOST, t);
+            assert!(!b.scripted(), "no export: as without scripts");
+        }
+        std::fs::write(export.with_extension("ids.json"), "{}").unwrap();
+        b.on_client_message(&join(7), 165, HOST, t);
+        assert!(!b.scripted(), "the world's own file comes last");
+        std::fs::write(&export, "{}").unwrap();
+        for b in [&mut b, &mut together] {
+            b.on_client_message(&join(7), 165, HOST, t);
+        }
+        assert!(b.scripted(), "read since, in the same session");
+        assert!(!together.scripted(), "not under the feet of somebody who is in there without them");
+        std::fs::remove_dir_all(&content).unwrap();
     }
 
     #[test]
@@ -11178,7 +11250,7 @@ pub(crate) mod tests {
     #[test]
     fn who_fell_stays_down_when_the_area_passes_to_the_other_player() {
         use crate::shared_scripts::SharedScripts;
-        let list = format!("{LIST}0x2fe7dbe6 0x1 9 1 0\n0x2fe7dbe6 0x1 11 1 0\n");
+        let list = format!("{LIST}0x2fe7dbe6 0x1 9 1 1\n0x2fe7dbe6 0x1 11 1 1\n0x2fe7dbe6 0x1 13 1 1\n");
         let activity = ScriptedActivity::parse_with(GAMEPLAY_LINE, &base(), &|_| Ok(list.clone()), None).unwrap();
         let shared = Arc::new(Mutex::new(Shared::default()));
         let reg = SharedScripts::new();
@@ -11209,10 +11281,10 @@ pub(crate) mod tests {
         assert!(step(&[(&b, 48)]).iter().any(|p| p.authority.is_some()), "the area is B's");
         let place = |index| change("squad", index, 1, serde_json::json!({"wave": 0, "bodies": 3, "roster": [2, 1], "placedAt": 10}));
         let keys = a.bridge(|x| {
-            x.apply(SidecarMsg::Rows { changes: vec![place(9), place(11)] }, Instant::now());
-            [9, 11].map(|i| *x.rows.rows().find(|(k, _)| k.kind == 1 && k.index == i).unwrap().0)
+            x.apply(SidecarMsg::Rows { changes: vec![place(9), place(11), place(13)] }, Instant::now());
+            [9, 11, 13].map(|i| *x.rows.rows().find(|(k, _)| k.kind == 1 && k.index == i).unwrap().0)
         });
-        let [down, hurt] = keys;
+        let [down, hurt, whole] = keys;
         let placed = step(&[]);
         assert!(keys.iter().all(|k| placed.iter().any(|p| p.entries.iter().any(|(e, _)| e == k))), "both groups go out");
         for (k, lost) in [(down, vec![2, 1]), (hurt, vec![2, 0])] {
@@ -11236,6 +11308,59 @@ pub(crate) mod tests {
         assert_eq!(row_of(&frames[told], &down), Some((2, 0, 0)), "nobody is asked for any more");
         let as_placed = placed.iter().find_map(|p| row_of(p, &hurt));
         assert!(frames.iter().filter_map(|p| row_of(p, &hurt)).all(|r| Some(r) == as_placed), "one still stands: the row stays as it is");
+        let anew = |frames: &[FramePlan]| -> Vec<RowKey> { frames.iter().flat_map(|p| &p.entries).filter(|(_, r)| r.b.is_some()).map(|(k, _)| *k).collect() };
+        assert_eq!(anew(&frames), [whole], "A, who came first, had every area before B took this one");
+        // A's player kills the last one there. B, whose game ran the area once, comes back to it, and A leaves it.
+        a.on_squad_tallies(&[crate::sense::SquadTally { group: hurt.group, index: hurt.index, generation: 1, at_area: 0, engaged: false, lost: vec![2, 1], drop: (0, false) }]);
+        let frames = step(&[(&b, 48), (&a, 56)]);
+        assert!(frames.iter().any(|p| p.authority.is_some()), "the area is B's again");
+        assert_eq!(anew(&frames), [whole; 2], "only the squad nobody fell of starts anew, for each: A is back in an area of its own too");
+        for k in [down, hurt] {
+            assert_eq!(frames.iter().filter_map(|p| row_of(p, &k)).next_back().map(|r| (r.1, r.2)), Some((0, 0)), "{k} stays down");
+        }
+    }
+
+    /// Alone nobody else ever gets an area: a walk back sends no squad anew, and who fell stays down.
+    #[test]
+    fn who_fell_stays_down_for_a_player_alone() {
+        use crate::shared_scripts::SharedScripts;
+        let list = format!("{LIST}0x2fe7dbe6 0x1 9 1 1\n0x2fe7dbe6 0x1 13 1 1\n");
+        let activity = ScriptedActivity::parse_with(GAMEPLAY_LINE, &base(), &|_| Ok(list.clone()), None).unwrap();
+        let shared = Arc::new(Mutex::new(Shared::default()));
+        let a = SharedScripts::new().join(HOST, || {
+            let mut b = bridge_delayed(&shared, false, false, activity, Duration::from_secs(3600));
+            b.encoders.set_squad_generation(true);
+            b
+        });
+        let mut t = Instant::now();
+        let mut walk = |set: u32| {
+            a.on_client_message(&slice(set), 165, HOST, t);
+            for _ in 0..8 {
+                t += Duration::from_millis(250);
+                a.sensor_due(t);
+            }
+        };
+        a.on_client_message(&join(7), 165, HOST, Instant::now());
+        walk(48);
+        let place = |index| change("squad", index, 1, serde_json::json!({"wave": 0, "bodies": 3, "roster": [2, 1], "placedAt": 10}));
+        let down = a.bridge(|x| {
+            x.apply(SidecarMsg::Rows { changes: vec![place(9), place(13)] }, Instant::now());
+            *x.rows.rows().find(|(k, _)| k.kind == 1 && k.index == 9).unwrap().0
+        });
+        walk(48);
+        a.on_squad_tallies(&[crate::sense::SquadTally { group: down.group, index: 9, generation: 1, at_area: 0, engaged: false, lost: vec![2, 1], drop: (0, false) }]);
+        let started = |s: &Shared| s.sent.iter().filter(|m| matches!(m, HostMsg::ActiveBundles { .. })).count();
+        let s = shared.lock().unwrap();
+        let (before, starts) = (s.frames.len(), started(&s));
+        drop(s);
+        walk(56);
+        walk(48);
+        let s = shared.lock().unwrap();
+        assert!(s.frames[before..].iter().flat_map(|p| &p.entries).all(|(_, r)| r.b.is_none()), "nothing starts anew");
+        assert_eq!(started(&s), starts, "nor do its scripts");
+        drop(s);
+        let image = a.bridge(|x| x.rows.get(&down).unwrap().a.clone().unwrap().1);
+        assert!((image[0x30], image[0x32]) == (0, 0) || le(&image, 0x44) == 1, "asked for no more, or the same ones its game counted dead");
     }
 
     /// `D1_AH_SCRIPTS_RELIST_PUBLIC_SLICES` (offline): the row counts (lifetime included) and the trigger

@@ -3,6 +3,7 @@
 """Offline checks for the companion. No client, network or local character required."""
 import importlib.util
 import json
+import tempfile
 from pathlib import Path
 import unittest
 from unittest.mock import Mock, patch
@@ -27,6 +28,11 @@ class Assignment(unittest.TestCase):
             row['leader'] = False
             self.assertEqual(fill.assignment({'pvp_fill': row}, self.modes), (1, mode, 0, ()))
 
+    def test_a_match_the_server_leaves_partly_empty(self):
+        mode = next(m for m in self.modes if m['id'] == 'control')
+        row = dict(mode='control', count=5, leader=True, round_id=1, sides=[1, 0, 1, 0, 1])
+        self.assertEqual(fill.assignment({'pvp_fill': row}, self.modes), (1, mode, 5, (1, 0, 1, 0, 1)))
+
     def test_watcher_starts_once_then_yields_to_new_leader(self):
         mode = next(m for m in self.modes if m['id'] == 'trials')
         lead, follow = (4, mode, 5, (1, 0, 1, 0, 1)), (4, mode, 0, ())
@@ -39,11 +45,12 @@ class Assignment(unittest.TestCase):
         with patch.object(fill.time, 'sleep'), patch.object(fill.subprocess, 'Popen') as start, \
                 patch.object(fill, 'current', side_effect=[None, lead, lead, lead, follow, None]):
             start.return_value.poll.return_value = None
-            fill.watch(app)
+            with patch.object(fill, 'stop') as stop:
+                fill.watch(app)
         start.assert_called_once()
         self.assertEqual(start.call_args.kwargs['env']['CB_SIDES'], '1,0,1,0,1')
         app.ensure_places.assert_called_with('pvp_factory', 'default')
-        start.return_value.terminate.assert_called_once()
+        self.assertEqual([c.args[1] for c in stop.call_args_list].count(start.return_value), 1)
         self.assertEqual([call.args for call in app.py.call_args_list], [
             ('together.py', 'join'), ('bodylab.py', '--attach', '--do', 'bots:5'),
             ('together.py', 'release'), ('together.py', 'join')])
@@ -59,6 +66,30 @@ class Assignment(unittest.TestCase):
             fill.watch(app)
         app.past_team_pick.assert_called_once()
         self.assertEqual(app.team_pick_refused.call_count, 2)     # not asked in the first 30 s, nor once it is done
+
+    def test_a_game_that_refuses_is_said_once_and_what_the_server_said_outlives_a_new_start(self):
+        mode = next(m for m in self.modes if m['id'] == 'trials')
+        app = Mock(CRUCIBLE=ROOT / 'ps4/fixtures/56578/activities/crucible.json')
+        app.newest_watcher.side_effect = [True] * 3 + [False]
+        app.client.return_value = ('activity:in_world', 'pvp_factory')
+        app.py.return_value = (1, 'bots: not as expected')
+        with patch.object(fill.time, 'sleep'), patch.object(fill, 'current', return_value=(4, mode, 5, ())) as current:
+            fill.watch(app)
+        self.assertEqual([c.args[0] for c in app.say.call_args_list if 'not as expected' in c.args[0]],
+                         ['The game cannot take the bots of match 4 yet: bots: not as expected'])
+        self.assertEqual({c.args[1] for c in current.call_args_list}, {fill.BEGAN})
+
+    def test_the_brains_end_themselves_and_only_a_deaf_one_is_ended(self):
+        with tempfile.TemporaryDirectory() as folder, patch.object(fill.time, 'sleep'):
+            app, child, asked = Mock(HERE=folder), Mock(), Path(folder) / 'brain-control.txt'
+            child.poll.side_effect = lambda: 0 if asked.exists() else None
+            fill.stop(app, child)
+            self.assertEqual(asked.read_text(), 'stop')
+            child.terminate.assert_not_called()
+            child.poll.side_effect = lambda: None
+            fill.stop(app, child, wait=-1)
+            child.terminate.assert_called_once()
+            fill.stop(app, None)
 
     def test_it_ends_with_the_game(self):
         app = Mock(CRUCIBLE=ROOT / 'ps4/fixtures/56578/activities/crucible.json')

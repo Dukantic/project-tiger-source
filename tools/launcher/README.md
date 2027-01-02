@@ -303,9 +303,11 @@ The sessions, and the scripts behind each (all in `tools/launcher/Start-D1Sessio
   release's own Node runs the scripts; the activity host starts one per activity and it ends with it. When anything is missing the session
   starts as `session-base.env` alone has it (missions load, nothing in them happens) and the launcher shows "Mission scripts: off" with the
   reason. The same on Linux and macOS (`mission_scripts` in `linux/d1-folders.sh`).
-  On Windows and macOS the same step reads the patrols' beacons, chests and material nodes into `sandbox/patrols`, once, some minutes
-  (`lab/script-runner/tools/worldexport.py`; the log is `patrol-content.log` in the run's folder). When that fails the missions and the
-  patrols' enemies still play. On Linux `d1-linux.sh` does it itself (`D1_PATROL_ENEMIES`).
+  On Windows and macOS the same step starts `lab/script-runner/tools/worldexport.py`, which reads the patrols' beacons, chests and material
+  nodes into `sandbox/patrols` once, at low priority beside the game: no start waits for it. It reads a planet at a time and keeps each
+  one it finished; the next start goes on with the rest. A patrol has them from its first start after its planet is there, in the same
+  session too (the launcher says so under its status until all are there). The log is `patrol-content.log` in the run's folder. When it
+  fails the missions and the patrols' enemies still play. On Linux `d1-linux.sh` does the same itself (`D1_PATROL_ENEMIES`).
   The pick starts on the Test server (the shared set of Our servers has no activity choice). A mission picked here has no Orbit to go on to (the Activity Rewards screen's hold-triangle wants it). On every route the launcher stays reachable
   while the game runs: it is minimised, not hidden (taskbar, Alt+Tab), and its Playing screen shows a hint and an **End session** button (plus **Items**
   on Our servers). End session stops the session's
@@ -387,7 +389,7 @@ The Settings screen writes `%APPDATA%/ProjectTiger/launcher.env`, next to the la
 `D1_LAUNCHER_WIDTH`, `D1_LAUNCHER_HEIGHT` (the render size), `D1_LAUNCHER_TOWER_NPCS`, `D1_LAUNCHER_FPS60`, `D1_LAUNCHER_NATIVE`, `D1_LAUNCHER_NO_IDLE_KICK`, `D1_LAUNCHER_ASCEND_TO_LIGHT` and `D1_LAUNCHER_START_ITEMS`, which are not passed on.
 `D1_LAUNCHER_NO_IDLE_KICK=1` ("Never kick for inactivity (This PC)", off by default, Windows) has the servers on This PC give both of the game's idle limits (`D1_INACTIVITY_MS`, `D1_SOCIAL_INACTIVITY_MS`) as 2147483647 ms, 24 days. Without it they are one day in activities and the game's own 60 minutes in social places. Every game that joins those servers gets the same.
 `D1_LAUNCHER_ASCEND_TO_LIGHT=1` ("Year 1 gear can reach your Light (This PC)", off by default, Windows) sets the servers' `D1_ASCEND_TO_LIGHT=1` on This PC: "Ascend" takes a Year 1 item to the Light of the gear the Guardian wears, at most 400, instead of 170. Ours, not the original's. Every game that joins those servers gets the same.
-`D1_LAUNCHER_START_ITEMS=1` ("Start the item manager with the launcher", off by default) starts the item manager when you press Play on the Test server on This PC (bundled Python, no console, stopped when the launcher exits), without a message box and without opening the page again when it is already up. It acts only there, with the bundled Python and the item manager present; the item manager is a Test server feature, so Our servers and This PC never start it.
+`D1_LAUNCHER_START_ITEMS` ("Start the item manager with the game", on unless it is `0`) starts the item manager with every Play on This PC (bundled Python, no console) and ends it with the game, without a message box and without opening the page: F10 > Tester does, which gets its address in `D1_ITEMS_URL`. The launcher's log says when it was not started and why. Our servers never start it.
 `D1_LAUNCHER_NATIVE=1` ("Run without the emulator (experimental)", off by default) makes Play run d1native (`native/`) instead of
 shadPS4. The release's `bin/native/` holds it under the emulator's file name (`shadPS4.exe`, with `SDL3.dll`, `libssl-3.dll` and `libcrypto-3.dll` beside it; `New-TesterRelease.ps1 -NativeExe -SdlZip`),
 and the launcher points `D1_SHADPS4` there for the start, so the relay, the Guardian name (`D1_PLAYER_NAME`), the patch (the 60 Hz lab-orbit file, which carries the unsigned-manifest flag) and the

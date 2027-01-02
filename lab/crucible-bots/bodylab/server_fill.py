@@ -8,6 +8,8 @@ import subprocess
 import sys
 import time
 
+BEGAN = time.time()            # (not each time watch() starts over: what the server said before that still holds)
+
 
 def assignment(status, modes):
     """Accept only a known local mode and a bounded count. No remote commands or paths."""
@@ -39,12 +41,28 @@ def current(modes, since):
         return None
 
 
+def stop(app, child, wait=12):
+    """The brains end themselves and take their code out of the game. Ended from outside they leave it there: it goes on writing where the bots'
+    bodies were, and after the match the game hung on the way to orbit."""
+    if not child or child.poll() is not None:
+        return
+    end = time.time() + wait
+    while child.poll() is None:
+        if time.time() > end:
+            app.say('The brains did not stop when asked, and were ended')
+            child.terminate()
+            child.wait(timeout=10)
+            return
+        Path(app.HERE, 'brain-control.txt').write_text('stop', encoding='utf-8')      # (again: one that is only starting writes over it)
+        time.sleep(0.5)
+
+
 def watch(app):
     """Only the elected host runs brains. Reconcile on migration, late joins and rematches. A lone player's search is ended
     after 30 s, the original's own wait, so people who search together find each other first."""
     modes = json.loads(Path(app.CRUCIBLE).read_text(encoding='utf-8'))['modes']
-    since = seen = time.time()
-    previous = child = None
+    since, seen = BEGAN, time.time()
+    previous = child = refused = None
     search = {}
     app.say('Watching for server fill assignments. Start this watcher before matchmaking.')
     try:
@@ -63,9 +81,7 @@ def watch(app):
             row = current(modes, since) if state == 'activity:in_world' and (world or '').startswith('pvp_') else None
             if row == previous and (not child or child.poll() is None):
                 continue
-            if child and child.poll() is None:
-                child.terminate()
-                child.wait(timeout=10)
+            stop(app, child)
             child = None
             if previous and previous[2] and previous != row and state == 'activity:in_world' and (world or '').startswith('pvp_'):
                 app.py('together.py', 'release', timeout=30)
@@ -74,7 +90,11 @@ def watch(app):
                 continue
             serial, mode, count, sides = row
             key = 'default' if world == 'pvp_factory' else world
-            if app.py('together.py', 'join', timeout=30)[0]:
+            rc, out = app.py('together.py', 'join', timeout=30)
+            if rc:
+                if out != refused:
+                    app.say(f'The game cannot take the bots of match {serial} yet: ' + ' '.join(out.split())[-300:])
+                refused = out
                 continue
             # While the minute still runs: read for the first time, a map's walking map can take longer than the countdown.
             app.ensure_mesh(world, key)
@@ -82,7 +102,7 @@ def watch(app):
             if not count:
                 previous = row
                 continue
-            env = dict(os.environ, CB_SERVER_FILL='1', CB_SHARED_BOTS='1', CB_MAP_KEY=key,
+            env = dict(os.environ, CB_SERVER_FILL='1', CB_SHARED_BOTS='1', CB_MAP_KEY=key, CB_MATCH=str(serial),
                        CB_TEAM_MODE='ffa' if not mode['teams'] else 'two',
                        CB_SIDES=','.join(map(str, sides)), **app.mode_env(mode))
             if current(modes, since) != row:
@@ -98,6 +118,4 @@ def watch(app):
                                      cwd=app.MOD, env=env, **app.NO_WINDOW)
             app.say(f'Match {serial}: playing {count} bots in {mode["id"]}')
     finally:
-        if child and child.poll() is None:
-            child.terminate()
-            child.wait(timeout=10)
+        stop(app, child)

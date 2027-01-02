@@ -26,7 +26,7 @@
 #   chest    the large chest of the Prison of Elders     event:gold   a public event that ended in gold
 #   medal:NAME   a strike medal, or `orb`: an Orb of Light (names: `MEDALS` in the activity host's script_bridge.rs, `/` or)
 #            `=N` behind it: each counts N
-#   also medal: chest, chest_fallen, node (opened in the open world), salvage_KIND (weapon-kinds.tsv), mote, calcified_fragment, strike_hoard, engram (one taken up), arrived (in an activity),
+#   also medal: chest, chest_fallen, node (opened in the open world), salvage_KIND (weapon-kinds.tsv), mote, calcified_fragment, strike_hoard, engram (one taken up), arrived (in an activity or a social space),
 #            infused_N (the item with content index N), brutal_efficiency (150 kills in a finished strike), indestructible (finished without a
 #            death); telemetry_KIND in a kill: that telemetry is on
 #   reputation:NAME   reputation earned, by its progression's name      rank:NAME=N   reputation earned at rank N or above
@@ -465,8 +465,8 @@ objective	event	where	text
 4005402002	medal:revive	Skirmish	Lifeline: 3 revives in Skirmish
 2452657738	kill:guardian+mates_alive	Skirmish	Kills while both teammates are alive
 1855718268	kill:guardian+mates_alive	Skirmish	Kills while both teammates are alive
-3126445716	kill:guardian+mates_alive	*	Teamwork: kills while both teammates are alive
-4162745874	kill:guardian+mates_alive	*	Teamwork: kills while both teammates are alive
+3126445716	kill:guardian+mates_alive	Trials of Osiris	Teamwork: kills while both teammates are alive
+4162745874	kill:guardian+mates_alive	Trials of Osiris	Teamwork: kills while both teammates are alive
 2244017450	kill:guardian+near_mate	Skirmish	Kills near a teammate
 811290124	kill:guardian+near_mate	Skirmish	Kills near a teammate
 2206305988	kill:guardian+near_mate	*	As One: kills near a teammate
@@ -477,7 +477,7 @@ objective	event	where	text
 3409812208	fireteam_kill:fireteam_fifth=5	*	Can't Touch Us: 5 kills of the fireteam while none of it dies
 1369404192	fireteam_kill	*	Kills of the fireteam together
 3920922133	fireteam_kill	*	Kills of the fireteam together
-991286204	fireteam_kill	*	Kills of the fireteam together
+991286204	fireteam_kill	Trials of Osiris	Valor's Reward: kills of the fireteam together
 706385302	medal:fireteam_revive	*	Team Medic: 3 of the fireteam revived by it
 3234527652	fireteam_kill:precision	*	The fireteam's precision kills
 4040780272	fireteam_kill:grenade	*	The fireteam's grenade kills

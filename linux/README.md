@@ -110,7 +110,7 @@ encrypted: the same check as the Windows Setup. The packages are read once per c
 | `D1_FPS`, `D1_FULLSCREEN`, `D1_OVERLAY`, `D1_FPS_FAST_GUARD`, `D1_FPS_FLOOR`, `D1_MOUSE_*`, `D1_KBM_PROMPTS`, `D1_PC_LAYOUT`, `D1_PAD_KEEP_KEYBOARD` | passed on to the emulator when set (what `d1-launcher.py` writes; `D1_LINUX_EMU_ENV` does the same by hand) |
 | `D1_LAUNCHER_FPS60` | (the Windows name; `0` or blank is off, anything else on; the older `D1_FPS60=1` still works) the 60 Hz engine clock client patch instead of the stock 30 Hz one (the launcher's "Frame rate above 30 (experimental)"; the first mission's Breach to Divide transition can crash above 30, issue 662) |
 | `D1_SCRIPTHOST_EVENT_WAIT` | For testing: `60` has an area's public events come in turn, 60 s after you walk in and after one another, not by the clock. `D1_SCRIPTHOST_EVENT_KIND=vex` with it: only those whose rows' name has the word in it (`dropship`, `countdown`, `tank`, `patrol`, `vex`, `skirmish`, `pike`, `taken`) |
-| `D1_PATROL_ENEMIES` | `0` turns this off (with the mission scripts on, only the beacons, chests and nodes). Enemies on patrol in a This PC Orbit session (Cosmodrome, Moon, Venus, Mars, Dreadnaught), five of the public events (the extraction crews, the Warsat, the Fallen Walker, the target, the Vex's sacrifices), the fight of two factions, the band of Pikes, the Taken's invasions, and patrol beacons that give kill, collect, VIP, scan and race missions and surveys (Cosmodrome, Moon, Venus, Mars). The first start reads the enemy groups from your own game files into `$D1_DATA/content-56578` (some minutes, once; the log is `patrol-content.log` in the run folder) |
+| `D1_PATROL_ENEMIES` | `0` turns this off (with the mission scripts on, only the beacons, chests and nodes). Enemies on patrol in a This PC Orbit session (Cosmodrome, Moon, Venus, Mars, Dreadnaught), five of the public events (the extraction crews, the Warsat, the Fallen Walker, the target, the Vex's sacrifices), the fight of two factions, the band of Pikes, the Taken's invasions, and patrol beacons that give kill, collect, VIP, scan and race missions and surveys (Cosmodrome, Moon, Venus, Mars). The first start reads the beacons, the chests and, without the mission scripts, the enemy groups from your own game files into `$D1_DATA/content-56578` while you play, a planet at a time (once; the log is `patrol-content.log` in the run folder); a patrol started after that has them |
 | `D1_FPS=monitor` | "Match my monitor": the monitor's refresh rate minus 3 (30 to 1000), as on Windows. The launcher gives the rate at each start (`D1_LAUNCHER_MONITOR_HZ`, the monitor its window is on); run by hand without it, the default rate stays |
 | `D1_LINUX_EMU_ENV` | extra emulator knobs for one run, e.g. `"D1_FPS=30"` |
 | `SDL_VIDEODRIVER` | the emulator window's video driver. On a Wayland desktop with the NVIDIA driver (and XWayland running) a start sets `x11` itself, because the window can fail there ("Failed to create swapchain: ErrorSurfaceLostKHR"); set it yourself (e.g. `wayland`) to choose |
@@ -281,8 +281,8 @@ where a new Guardian starts is up to the game and the servers), the "What works 
   starting gear (the responder's `D1_CREATE_IF_NEW`, set by `d1-linux.sh` for every This PC run; the old "Guardian on This PC" choice and
   `D1_CREATE_GUARDIAN` are gone). An account has up to three Guardians with one vault: **Start over on This PC** puts all of them
   aside (the folder the session's servers use, as `d1-linux.sh store-dir` (`d1-mac.sh store-dir`) says, with `.<time>` added; nothing is deleted) so creation is offered again, for another class. It refuses while a This PC session is running, whoever started it (`d1-linux.sh running`). **Tower characters** (on by default, `D1_LAUNCHER_TOWER_NPCS=0` turns it off) places the characters of all three Tower areas in a This PC Orbit session
-  (`tools/ps4_setup/d1-tower-npcs.py`; a failure costs only the extra characters), and **Start the item manager with the launcher** (`D1_LAUNCHER_START_ITEMS=1`, off by default)
-  starts the item manager with a Test server Play on This PC, as on Windows, without opening the page (in the older window without the web screen: when the launcher opens). Advanced: the game and update folders and the developer options. There is no key-binding page on
+  (`tools/ps4_setup/d1-tower-npcs.py`; a failure costs only the extra characters), and **Start the item manager with the game** (on by default, `D1_LAUNCHER_START_ITEMS=0` turns it off)
+  starts the item manager with every Play on This PC and ends it with the game, as on Windows, without opening the page (F10 > Tester does). Advanced: the game and update folders and the developer options. There is no key-binding page on
   Linux yet.
 - **Setup** has the game folder, the tester key and the checks (tools, folders, servers, game files, network, emulator settings, ports, key), each
   with a Run button, and **Set up everything**.
@@ -296,7 +296,7 @@ where a new Guardian starts is up to the game and the servers), the "What works 
   On our servers the button works while a session runs and the server offers items: the launcher picks a free port on `127.0.0.1` and gives it to
   `d1-linux.sh hosted` as `D1_LAUNCHER_ITEMS_PORT`, which passes it to the relay client (`--items-port`) and writes the relay's answer to
   `relay-items.txt` in the run folder (the port, `none` or `cannot-bind`). The button opens `http://127.0.0.1:<port>` only when the answer is the chosen port;
-  otherwise it is greyed out and its tooltip says why. The settings panel's "Open item manager" gets `D1_ITEMS_URL` under the same condition, decided once at the start.
+  otherwise it is greyed out and its tooltip says why. The settings panel's "Open item manager" gets `D1_ITEMS_URL` under the same condition, decided once at the start; on This PC it gets the address of the one that came with the game.
 
 An AppImage is unpacked once and started through its own `AppRun`, which execs the emulator, so closing the game or pressing
 Ctrl-C ends the emulator itself. A Linux emulator is built against the glibc of the machine that built it: use the AppImage
@@ -339,7 +339,7 @@ The keys of the **Keys** page are kept in `~/.config/ProjectTiger/input/` (`d1-p
 The page's **Shortcuts** group moves the emulator's hotkeys the same way on Linux and macOS: the test teleport (F1 by default), the settings panel (F10), fullscreen (F11), the screenshot (F12),
 mouse as stick (F7) and reloading the key file (F8). Only a changed one is written, and an emulator build that does not read a name ignores it.
 
-Test-only features (the session picker, Missions && strikes, F10 teleport, the item manager) work only after a Test server Play (`test` or `test-this-pc`, the latter being This PC's servers with its own Guardian in the store folder plus `-test`); Our servers and This PC refuse them. Setup, Settings, Diagnostics and the
+Test-only features (the session picker, Missions && strikes, F10 teleport) work only after a Test server Play (`test` or `test-this-pc`, the latter being This PC's servers with its own Guardian in the store folder plus `-test`); Our servers and This PC refuse them. Setup, Settings, Diagnostics and the
 report screens stay Qt pages: reach them from the **Launcher** menu. Offline checks: `tests/test_launcher_web_ui.py`. The macOS launcher is this same file
 (`macos/d1-launcher.py` in the macOS zip), driving `d1-mac.sh`.
 

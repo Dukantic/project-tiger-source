@@ -24,8 +24,9 @@ std::string lastLines(std::string_view text, std::size_t count);
 // The run folder d1-full-game.ps1 reports in the start log ("run folder: <path> (manifest.json, ...)"; the last
 // such line wins; a timestamp in front of it is fine). "" when the log has no such line.
 std::string runFolderFromLog(std::string_view log);
-// The start log's line that says why a This PC session has no mission scripts (tools/ps4_setup/d1-this-pc-scripts.py), "" when they are on.
-std::string scriptsOffNote(std::string_view log);
+// The start log's lines that say why a This PC session has no mission scripts, and that the patrols' beacons are still being read
+// (both tools/ps4_setup/d1-this-pc-scripts.py), "" when there is neither.
+std::string scriptsNote(std::string_view log);
 
 // Which start log a report takes its run folder from. The launcher keeps the last start log that named a run folder as
 // destiny-launcher.prev.log (one generation) before it truncates the log for a new start. The current log wins; when it names no
@@ -156,7 +157,7 @@ struct LauncherSettings {
     bool native = false;              // D1_LAUNCHER_NATIVE=1: Play runs d1native (bin/native) instead of the emulator, on the hosted servers (experimental; off by default)
     bool noIdleKick = false;          // D1_LAUNCHER_NO_IDLE_KICK=1: This PC servers never send an idle player back to orbit (off by default)
     bool ascendToLight = false;       // D1_LAUNCHER_ASCEND_TO_LIGHT=1: on This PC servers "Ascend" takes Year 1 gear to the Guardian's Light (off by default)
-    bool startItems = false;          // D1_LAUNCHER_START_ITEMS=1: the item manager starts with the launcher (This PC only; off by default)
+    bool startItems = true;           // D1_LAUNCHER_START_ITEMS: the item manager starts with a Play on This PC; "0" is off
     bool autoReports = true;          // D1_LAUNCHER_AUTO_REPORTS: automatic crash and run reports while the tester terms are accepted ("0" = off; on by default)
     bool discord = true;              // D1_LAUNCHER_DISCORD: Discord rich presence ("0" = off; on by default). A legacy D1_DISCORD=0 also reads as off
     bool direct = true;               // D1_LAUNCHER_DIRECT: straight connections between players' PCs ("0" = off; on by default)
