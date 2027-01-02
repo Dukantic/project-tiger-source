@@ -6,7 +6,7 @@
 //! |---|---|---|---|
 //! | 406 | the item's state flags (bit 0: the lock) | `D1_SOCIAL=1` | [`item_lock`] |
 //! | 402 on a package stack, ammo synthesis or Mote of Light | one taken from the stack, its contents or experience given | `D1_SOCIAL=1` + `D1_STACK_ITEM_USE=1` | [`packages`] |
-//! | 402 action 1 on a bounty | the bounty turn-in (gear's 402 stays the dismantle) | `D1_SOCIAL=1` | [`bounties`] |
+//! | 402 on a bounty or quest step | finished: the turn-in; unfinished: abandoned (gear's 402 stays the dismantle) | `D1_SOCIAL=1` | [`bounties`] |
 //! | 801 | activate a talent node (upgrades) | `D1_REWARDS=1` | [`talents`] |
 //! | 802 | change a node's step | `D1_REWARDS=1` | [`talents`] |
 //! | 804 | infusion | `D1_REWARDS=1` | [`infusion`] |
@@ -147,6 +147,7 @@ impl Served {
 enum Job {
     Request(Request),
     TurnIn(ops::ItemSelector),
+    Abandon(ops::ItemSelector),
     /// `D1_STACK_ITEM_USE`: an ammo synthesis, a Mote of Light, a Three of Coins, an item that pays reputation, a package or a stack that is dismantled, one taken from it.
     Consume(ops::ItemSelector),
 }
@@ -164,11 +165,24 @@ const SYNTHESES: [i16; 3] = [714, 716, 718];
 /// `consumable_ammo`. Until it ends the client shows the seconds left and doesn't offer the use.
 const SYNTHESIS_ROW: usize = 0;
 const SYNTHESIS_SECONDS: i64 = 300;
-/// The pumpkin heads, Jackolyte and Chromatic Jackolyte: the row of that list and 1,800 seconds, from their definitions' action.
-/// The row's effect is the head. That the client puts it on from the Guardian's card, and wears one at a time by itself, was
-/// seen in Project Golden Age's runs.
-const HEADS: [(i16, usize); 2] = [(721, 19), (6479, 35)];
-const HEAD_SECONDS: i64 = 1_800;
+/// What the client shows by itself, or only raises experience: the heads, the looks of a respawn, a Spark of Light and a Focused
+/// Light. Content index, row of that list and seconds, from their definitions' action. The row's effect is what is seen. That the
+/// client puts a head on from the Guardian's card, and wears one at a time by itself, was seen in Project Golden Age's runs.
+const SHOWN: [(i16, usize, i64); 12] = [
+    (721, 19, 1_800),  // Jackolyte
+    (722, 21, 7_200),  // Flight of Shadows
+    (723, XP_ROW, 1_800), // Spark of Light
+    (3620, XP_ROW, 1_800), // Focused Light
+    (6476, 39, 7_200), // Stroke of Midnight
+    (6477, 38, 7_200), // Crawl of Creeps
+    (6478, 40, 7_200), // Whim of Rahool
+    (6479, 35, 1_800), // Chromatic Jackolyte
+    (6480, 36, 1_800), // Sleepless Gaze
+    (6481, 37, 1_800), // Bad Dream
+    (6620, 42, 1_800), // Snow Dreg
+    (6621, 43, 1_800), // Felwinter Souvenir
+];
+const XP_ROW: usize = 4;
 /// The client's clock was given in whole seconds and travelled: ours, so that no use the client allows is refused.
 const CLOCK_SLACK: i64 = 2;
 
@@ -203,7 +217,7 @@ fn reputation_of(content: i16) -> Option<(&'static str, u32)> {
 /// The same form dismantles one of a stack whose own action is that (native run, 31 December 2026: a Flawless Vigil Ornament, ten held).
 fn stack_use(item: &ops::ItemSelector, n: i32, on: bool) -> bool {
     let content = item.index as u16;
-    let used = || SYNTHESES.contains(&item.index) || [MOTE, coins::COINS].contains(&item.index) || reputation_of(item.index).is_some() || packages::is_bag(content) || dismantles(content) || reputation_boost::faction(item.index).is_some() || telemetry::is_one(item.index) || head_row(item.index).is_some() || glimmer_finds::is_one(item.index);
+    let used = || SYNTHESES.contains(&item.index) || [MOTE, coins::COINS].contains(&item.index) || reputation_of(item.index).is_some() || packages::is_bag(content) || dismantles(content) || reputation_boost::faction(item.index).is_some() || telemetry::is_one(item.index) || shown(item.index).is_some() || glimmer_finds::row(item.index).is_some();
     on && !item.instanced && item.instance == 0 && n > 0 && used()
 }
 
@@ -213,8 +227,16 @@ fn dismantles(content: u16) -> bool {
     tables().items.get(&content).is_some_and(|r| r.action == ItemAction::Shard && r.max_stack > 1)
 }
 
-fn head_row(content: i16) -> Option<usize> {
-    HEADS.iter().find(|h| h.0 == content).map(|h| h.1)
+fn shown(content: i16) -> Option<(usize, i64)> {
+    SHOWN.iter().find(|h| h.0 == content).map(|h| (h.1, h.2))
+}
+
+/// The row of the content's list and the seconds of every consumable whose effect the Guardian shows while it lasts.
+// shortcut: not Crimson Candy (row 24), nothing makes weapons develop faster yet; add it with that
+fn timed(content: i16) -> Option<(usize, i64)> {
+    let telemetry = telemetry::is_one(content).then(|| (telemetry::row(content), telemetry::SECONDS as i64));
+    shown(content).or(telemetry).or_else(|| glimmer_finds::row(content).map(|r| (r, glimmer_finds::SECONDS)))
+        .or_else(|| reputation_boost::row(content).map(|r| (r, reputation_boost::SECONDS as i64)))
 }
 
 /// Starts the cooldown of `row`, `seconds` long, at `now` (`crate::live_clock`); refused while it runs. Without a clock the client can compare it
@@ -257,9 +279,16 @@ fn job(service: u16, body: &[u8]) -> Option<Job> {
         if !bounties::is_bounty(content) {
             return None;
         }
-        // Action 0 claims a finished bounty and drops any other (`vendor::on_item_action`).
-        let claimed = action == bounties::TURN_IN || store_io::element_of(item.instance).is_some_and(|e| bounties::is_finished(content, &e));
-        return claimed.then_some(Job::TurnIn(item));
+        return match store_io::element_of(item.instance).and_then(|e| bounties::progress(content, &e)) {
+            Some(true) => Some(Job::TurnIn(item)),
+            Some(false) => Some(Job::Abandon(item)),
+            // Nobody can tell: as before, so that no finished step is lost. What is not taken here is dropped by `vendor::on_item_action`.
+            None => {
+                let taken = action == bounties::TURN_IN;
+                tracing::warn!("402 on {content} ({:#x}): not known here whether it is finished; {}", item.instance, if taken { "taken as finished" } else { "dropped" });
+                taken.then_some(Job::TurnIn(item))
+            }
+        };
     }
     ops::decode(service, body).map(Job::Request)
 }
@@ -280,6 +309,7 @@ fn answer(service: u16, job: Job, version: u32) -> Served {
     let what_req = match &job {
         Job::Request(r) => format!("{r:?}"),
         Job::TurnIn(i) => format!("bounty turn-in {i:?}"),
+        Job::Abandon(i) => format!("bounty or quest dropped {i:?}"),
         Job::Consume(i) => format!("use of a stack item {i:?}"),
     };
     // The reply value: the version after the push, except 402's (live: 0).
@@ -289,6 +319,7 @@ fn answer(service: u16, job: Job, version: u32) -> Served {
             Job::Request(r) => wants(r),
             // Its gear, a cosmetic item and the questline's next step.
             Job::TurnIn(i) => (vec![i.instance], 3),
+            Job::Abandon(i) => (vec![i.instance], 0),
             // A package gives at most three instanced items (a piece for each class).
             Job::Consume(_) => (Vec::new(), 3),
         };
@@ -297,20 +328,26 @@ fn answer(service: u16, job: Job, version: u32) -> Served {
         let mut after = before.clone();
         let what = match &job {
             Job::Request(r) => handle(&mut after, r, &template)?,
+            Job::Abandon(item) => bounties::abandon(&mut after, *item)?,
             Job::TurnIn(item) => bounties::turn_in(&mut after, *item, store_io::curves().as_ref(), &template)?,
             Job::Consume(item) if packages::is_bag(item.index as u16) => packages::open(&mut after, item.index as u16, &template)?,
             Job::Consume(item) if reputation_boost::faction(item.index).is_some() => {
                 let faction = reputation_boost::faction(item.index).unwrap_or_default();
                 let on = reputation_boost::used(&mut after, faction, crate::player_store::unix_now())?;
+                start_cooldown(&mut after, reputation_boost::row(item.index).unwrap_or_default(), reputation_boost::SECONDS as i64, crate::live_clock())?;
                 format!("{}, {on}", use_one(&mut after, item)?)
             }
             Job::Consume(item) if item.index == MOTE => {
                 let used = use_one(&mut after, item)?;
                 format!("{used}, {}", bounties::mote_xp(&mut after, store_io::curves().as_ref())?)
             }
-            Job::Consume(item) if head_row(item.index).is_some() => {
-                let now = crate::live_clock().ok_or_else(|| Refusal::new(Status::NotAvailable, "no clock for the head"))?;
-                start_cooldown(&mut after, head_row(item.index).unwrap_or_default(), HEAD_SECONDS, Some(now))?;
+            Job::Consume(item) if shown(item.index).is_some() => {
+                let now = crate::live_clock().ok_or_else(|| Refusal::new(Status::NotAvailable, "no clock for the effect"))?;
+                let (row, seconds) = shown(item.index).unwrap_or_default();
+                start_cooldown(&mut after, row, seconds, Some(now))?;
+                if row == XP_ROW {
+                    after.set_attribute(radiant_light::BOOST, serde_json::json!(crate::player_store::unix_now() + seconds as u64));
+                }
                 use_one(&mut after, item)?
             }
             Job::Consume(item) if telemetry::is_one(item.index) => {
@@ -319,7 +356,7 @@ fn answer(service: u16, job: Job, version: u32) -> Served {
                 let used = use_one(&mut after, item)?;
                 format!("{used}, {}", telemetry::used(&mut after, item.index, crate::player_store::unix_now()).unwrap_or_default())
             }
-            Job::Consume(item) if glimmer_finds::is_one(item.index) => {
+            Job::Consume(item) if glimmer_finds::row(item.index).is_some() => {
                 let used = use_one(&mut after, item)?;
                 format!("{used}, {}", glimmer_finds::used(&mut after, item.index, crate::live_clock())?)
             }
@@ -353,9 +390,9 @@ fn answer(service: u16, job: Job, version: u32) -> Served {
                 tracing::warn!("the cards' level not changed: {e:#}");
             }
             if let (Job::Consume(item), true, Some(now)) = (&job, done.is_ok(), crate::live_clock()) {
-                if let Some(row) = head_row(item.index) {
-                    if let Err(e) = crate::player_store::card_effect(row as u8, now, now + HEAD_SECONDS) {
-                        tracing::warn!("the head is not on the card: {e:#}");
+                if let Some((row, seconds)) = timed(item.index) {
+                    if let Err(e) = crate::player_store::card_effect(row as u8, now, now + seconds) {
+                        tracing::warn!("the effect is not on the card: {e:#}");
                     }
                 }
             }
@@ -483,6 +520,69 @@ mod tests {
         Some(m)
     }
 
+    /// A 402 carries the slot's quantity, whatever the player chose: the objectives tell a claim from a drop.
+    #[test]
+    fn an_unfinished_step_or_bounty_is_dropped_unpaid_and_a_finished_one_is_claimed() {
+        let _env = crate::ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        if test_store().is_none() { return }
+        let knobs = ["D1_BOUNTY_COUNTS", starter_quest::VALUES_KNOB].map(|k| (k, std::env::var_os(k)));
+        knobs.iter().for_each(|k| std::env::set_var(k.0, "1"));
+        const LINE: u32 = 0x4057_ab02; // In the Presents of Friends: 8585, 8586, 8587
+        let state = || store_io::load(&[], 0).unwrap();
+        let line = || starter_quest::held_line(&state(), LINE).map(|h| h.1);
+        let seed = |content: u16, full: bool| {
+            let before = store_io::load(&[], 1).unwrap();
+            let mut after = before.clone();
+            let soid = starter_quest::new_step(&mut after, content, &store_io::template()).unwrap();
+            let mut e = after.elements[&soid].clone();
+            for (i, o) in crate::tables::tables().bounties[&content].objectives.iter().enumerate().filter(|_| full) {
+                bounties::set_objective(content, &mut e, i, o.1).unwrap();
+            }
+            after.set_element(soid, e);
+            store_io::commit(&before, &after, "seed").unwrap();
+            soid
+        };
+        let press = |content: u16, soid: u64, number: i32| {
+            let item = ops::ItemSelector { instanced: true, instance: soid, index: content as i16 };
+            let (_, body) = ops::encode(&Request::ItemFlags { item, flags: number }); // the same layout
+            let served = answer(402, job(402, &body).unwrap(), 5);
+            assert!(served.push.is_some(), "{}", served.what);
+            served.what
+        };
+        // The second step, its three gifts undelivered: gone, no third one.
+        let what = press(8586, seed(8586, false), 1);
+        assert_eq!(line(), None, "{what}");
+        // Its giver has it again, where it was dropped.
+        answer(904, Job::Request(Request::VendorInteract { vendor: 6, a: 17, b: 0, sale: -1 }), 5);
+        assert_eq!(line(), Some(1));
+        press(8586, starter_quest::held_line(&state(), LINE).unwrap().0, 1);
+        let what = press(8586, seed(8586, true), 1);
+        assert_eq!(line(), Some(2), "{what}");
+        // A Guardian Rises, given once and by nobody: dropped at its second step, it is back there with the next quest change.
+        let class = state().class_type;
+        let starter = starter_quest::starter_line(class).unwrap();
+        let content = starter_quest::line_step(starter, 1).unwrap();
+        press(content, seed(content, false), 1);
+        assert_eq!(starter_quest::held_line(&state(), starter), None);
+        let before = store_io::load(&[], 3).unwrap();
+        let mut after = before.clone();
+        starter_quest::settle(&mut after, &store_io::template(), &mut Vec::new());
+        assert_eq!(starter_quest::held_line(&after, starter).map(|h| h.1), Some(1));
+        // Quick Drops, 30 precision kills: nothing for it with either number, and its pay when it is done.
+        for number in [0, 1] {
+            let what = press(7616, seed(7616, false), number);
+            assert!(what.contains("nothing paid") && state().instances_of(7616).is_empty(), "{what}");
+            let what = press(7616, seed(7616, true), number);
+            assert!(what.contains("turned in") && what.contains("XP"), "{what}");
+        }
+        // Nothing here counts what 7843 asks for: as before.
+        assert!(press(7843, seed(7843, false), 1).contains("next step 7844"));
+        for (k, v) in knobs {
+            v.map_or_else(|| std::env::remove_var(k), |v| std::env::set_var(k, v));
+        }
+        crate::player_store::TEST_STORE.with(|t| t.set(None));
+    }
+
     /// The whole request: one Mote is gone and its experience is in the save.
     #[test]
     fn a_mote_is_used_and_its_experience_saved() {
@@ -606,22 +706,40 @@ mod tests {
         // A Jackolyte and a telemetry hold back the next one the same way, each on its own row.
         let before = store_io::load(&[], 0).unwrap();
         let mut seeded = before.clone();
-        for content in [721, 725] {
+        for content in [721, 725, 723, 722, 5545] {
             seeded.give(content, 2, 100).unwrap();
         }
         store_io::commit(&before, &seeded, "seed").unwrap();
-        for (content, row) in [(721, 19), (725, 6)] {
+        for (content, row, seconds) in [(721, 19, 1_800), (725, 6, 1_800), (723, 4, 1_800), (722, 21, 7_200), (5545, 31, 7_200)] {
             assert!(stack_use(&ops::ItemSelector { instanced: false, instance: 0, index: content }, 2, true));
             assert!(used(content).push.is_some() && used(content).push.is_none(), "{content}");
             let now = store_io::load(&[], 0).unwrap();
             let end = i64::from_le_bytes(now.profile[0x6DC0 + 8 * row..][..8].try_into().unwrap());
-            assert!((start + 1_800..start + 1_900).contains(&end) && now.quantity(content as u16) == 1, "{content}: {end}");
+            assert!((start + seconds..start + seconds + 100).contains(&end) && now.quantity(content as u16) == 1, "{content}: {end}");
         }
         match was {
             Some(v) => std::env::set_var("D1_UNLOCK_CLOCK", v),
             None => std::env::remove_var("D1_UNLOCK_CLOCK"),
         }
         crate::player_store::TEST_STORE.with(|t| t.set(None));
+    }
+
+    /// Every consumable whose definition names a row of the content's list is on the Guardian for as long as its action says.
+    #[test]
+    fn a_consumable_shows_its_effect_for_its_own_time() {
+        for (hash, row, seconds) in [
+            (2_910_404_660, 4, 1_800), (3_219_669_415, 4, 1_800), (4_159_731_660, 5, 1_800), (729_893_597, 6, 1_800), (846_470_091, 7, 1_800),
+            (1_485_751_393, 8, 1_800), (2_610_276_738, 9, 1_800), (3_036_931_873, 10, 1_800), (323_927_027, 11, 1_800), (4_141_501_356, 12, 1_800),
+            (927_802_664, 13, 1_800), (3_446_457_162, 14, 600), (3_783_295_803, 15, 600), (1_043_138_475, 16, 600), (1_772_853_454, 17, 600),
+            (3_077_260_836, 19, 1_800), (3_077_260_837, 21, 7_200), (2_929_837_733, 25, 1_800), (705_234_570, 26, 1_800), (3_371_478_409, 27, 1_800),
+            (2_220_921_114, 31, 7_200), (1_500_229_041, 32, 7_200), (1_603_376_703, 33, 7_200), (1_001_256_553, 35, 1_800), (1_001_256_552, 36, 1_800),
+            (1_001_256_555, 37, 1_800), (1_411_992_893, 38, 7_200), (1_411_992_892, 39, 7_200), (1_411_992_894, 40, 7_200), (179_068_201, 42, 1_800),
+            (179_068_200, 43, 1_800),
+        ] {
+            let content = crate::content::item_index(hash).unwrap() as i16;
+            assert_eq!(timed(content), Some((row, seconds)), "{hash}");
+            assert!(stack_use(&ops::ItemSelector { instanced: false, instance: 0, index: content }, 1, true), "{hash}");
+        }
     }
 
     /// The cooldown by itself: over at its end, and an end the clock can't have meant is no cooldown.

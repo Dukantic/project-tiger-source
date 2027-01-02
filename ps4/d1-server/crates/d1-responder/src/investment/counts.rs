@@ -235,6 +235,11 @@ pub fn on() -> bool {
     std::env::var("D1_BOUNTY_COUNTS").is_ok_and(|v| v.trim() == "1")
 }
 
+/// Whether something counts for `objective`.
+pub(super) fn counted_here(objective: u32) -> bool {
+    on() && rules().iter().any(|r| r.objective == objective)
+}
+
 impl Rule {
     fn here(&self, at: &[&ActivityRow]) -> bool {
         self.places == ["*"] || at.iter().any(|a| {
@@ -300,6 +305,15 @@ impl Rule {
             // `points:GAIN:TOTAL`: since the last one, and the run's.
             (Event::Medal(name), rule @ ("points" | "points:run")) if name.starts_with("points:") => {
                 name.split(':').nth(if rule == "points" { 1 } else { 2 }).and_then(|n| n.parse().ok()).unwrap_or(0)
+            }
+            // `orb:N`: the Orbs of one report.
+            (Event::Medal(name), rule) if name.starts_with("orb:") => {
+                let made = name[4..].parse().unwrap_or(0);
+                match rule {
+                    "medal:orb" => made,
+                    "medal:orb:7" => (made >= 7).into(),
+                    _ => 0,
+                }
             }
             (Event::Medal(name), rule) if name.contains(':') => {
                 let (who, of) = name.split_once(':').unwrap_or((name, ""));
@@ -492,6 +506,9 @@ mod tests {
         assert!(of("primary_spree", "SIVA Crisis") > 0 && of("primary_spree", "Vanguard Legacy") == 0);
         let elite = |name| items(Event::Medal(name), "Vanguard Legacy").contains(&7778);
         assert!(elite("gold_tier") && elite("bronze_tier") && !elite("orb"));
+        // Every Orb of one blow, not one a blow (two testers, 2 January 2027); the Challenges ask for all seven.
+        let orbs = |word, objective: u32| rules().iter().filter(|r| r.objective == objective).map(|r| r.adds(Event::Medal(word), &[at("Strike")])).sum::<u32>();
+        assert_eq!(["orb", "orb:1", "orb:6", "orb:7"].map(|w| [orbs(w, 896_280_169), orbs(w, 3_694_392_391), orbs(w, 3_043_902_654)]), [[1, 0, 0], [1, 0, 0], [6, 0, 0], [7, 1, 1]]);
         assert!(items(Event::Medal("orb"), "SIVA Crisis").contains(&7770) && !items(Event::Medal("orb"), "Clash").contains(&7770));
     }
 
